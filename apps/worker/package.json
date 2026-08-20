@@ -1,0 +1,33 @@
+{
+  "name": "@dokja/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "start:check": "node dist/main.js --check",
+    "enqueue:series": "tsx src/enqueue-series.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@dokja/application": "workspace:*",
+    "@dokja/database": "workspace:*",
+    "@dokja/domain": "workspace:*",
+    "@dokja/providers": "workspace:*",
+    "bullmq": "6.1.2",
+    "dotenv": "17.4.2",
+    "ioredis": "6.0.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@dokja/config": "workspace:*",
+    "@types/node": "24.10.8",
+    "eslint": "9.39.5",
+    "tsx": "4.23.12",
+    "typescript": "5.9.3"
+  }
+}

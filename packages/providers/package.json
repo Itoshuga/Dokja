@@ -1,0 +1,33 @@
+{
+  "name": "@dokja/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@dokja/domain": "workspace:*",
+    "zod": "4.4.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/mangaupdates.client.test.ts test/mangaupdates.normalizer.test.ts test/provider-registry.test.ts"
+  },
+  "devDependencies": {
+    "@dokja/config": "workspace:*",
+    "@types/node": "24.10.8",
+    "eslint": "9.39.5",
+    "tsx": "4.23.12",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Build output and caches
+.next/
+dist/
+coverage/
+.turbo/
+.pnpm-store/
+*.tsbuildinfo
+
+# Logs
+*.log
+pnpm-debug.log*
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local Supabase state
+supabase/.branches/
+supabase/.temp/

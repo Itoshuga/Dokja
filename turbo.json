@@ -1,0 +1,52 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": [
+    "API_PORT",
+    "DATABASE_URL",
+    "MANGAUPDATES_API_BASE_URL",
+    "MANGAUPDATES_API_TIMEOUT_MS",
+    "NEXT_PUBLIC_API_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "REDIS_URL",
+    "SYNC_BACKOFF_BASE_MS",
+    "SYNC_BACKOFF_JITTER",
+    "SYNC_COLD_FOLLOWERS",
+    "SYNC_COLD_INTERVAL_MINUTES",
+    "SYNC_DORMANT_INTERVAL_MINUTES",
+    "SYNC_HOT_FOLLOWERS",
+    "SYNC_HOT_INTERVAL_MINUTES",
+    "SYNC_MAX_ATTEMPTS",
+    "SYNC_RATE_LIMIT_DURATION_MS",
+    "SYNC_RATE_LIMIT_MAX",
+    "SYNC_SCHEDULE_JITTER_PERCENT",
+    "SYNC_SCHEDULER_BATCH_SIZE",
+    "SYNC_SCHEDULER_INTERVAL_MS",
+    "SYNC_WARM_FOLLOWERS",
+    "SYNC_WARM_INTERVAL_MINUTES",
+    "SYNC_WORKER_CONCURRENCY",
+    "WEB_ORIGIN"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {
+      "dependsOn": ["^lint"],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    }
+  }
+}

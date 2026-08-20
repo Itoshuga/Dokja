@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1787246880949,
+      "tag": "0000_initial_canonical_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1787251193937,
+      "tag": "0001_add_release_chapter_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1787253271097,
+      "tag": "0002_add_automatic_sync_schedule",
+      "breakpoints": true
+    }
+  ]
+}
