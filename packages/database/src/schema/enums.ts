@@ -20,3 +20,17 @@ export const syncStatusEnum = pgEnum("sync_status", [
   "SUCCESS",
   "FAILED",
 ]);
+export const outboxEventTypeEnum = pgEnum("outbox_event_type", [
+  "CHAPTERS_DISCOVERED",
+]);
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "NEW_CHAPTER",
+]);
+export const notificationDeliveryChannelEnum = pgEnum(
+  "notification_delivery_channel",
+  ["WEB_PUSH"],
+);
+export const notificationDeliveryStatusEnum = pgEnum(
+  "notification_delivery_status",
+  ["PENDING", "ACCEPTED", "FAILED", "SKIPPED"],
+);

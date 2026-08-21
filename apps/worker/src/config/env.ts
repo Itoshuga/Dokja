@@ -91,6 +91,83 @@ const workerEnvSchema = z.object({
     .min(0)
     .max(50)
     .default(DEFAULT_SYNC_FRESHNESS_ENVIRONMENT.jitterPercent),
+  NOTIFICATION_FANOUT_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(2_000)
+    .default(500),
+  NOTIFICATION_WORKER_CONCURRENCY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(2),
+  NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+  NOTIFICATION_BACKOFF_BASE_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .default(10_000),
+  OUTBOX_DISPATCH_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .default(30_000),
+  OUTBOX_DISPATCH_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1_000)
+    .default(100),
+  WEB_PUSH_VAPID_PUBLIC_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(40).optional(),
+  ),
+  WEB_PUSH_VAPID_PRIVATE_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(20).optional(),
+  ),
+  WEB_PUSH_VAPID_SUBJECT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .refine(
+        (subject) =>
+          subject.startsWith("mailto:") || subject.startsWith("https://"),
+        "WEB_PUSH_VAPID_SUBJECT doit être une URL HTTPS ou mailto:.",
+      )
+      .optional(),
+  ),
+  WEB_PUSH_WORKER_CONCURRENCY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(2),
+  WEB_PUSH_SEND_CONCURRENCY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(20)
+    .default(5),
+  WEB_PUSH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  WEB_PUSH_BACKOFF_BASE_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .default(10_000),
+  WEB_PUSH_DISPATCH_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .default(10_000),
+  WEB_PUSH_DISPATCH_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1_000)
+    .default(100),
 });
 
 const result = workerEnvSchema.safeParse(process.env);
@@ -112,4 +189,23 @@ export function requireWorkerDatabaseUrl(): string {
     );
   }
   return workerEnv.DATABASE_URL;
+}
+
+export type WebPushVapidConfig = Readonly<{
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+}>;
+
+export function getWebPushVapidConfig(): WebPushVapidConfig | null {
+  const publicKey = workerEnv.WEB_PUSH_VAPID_PUBLIC_KEY;
+  const privateKey = workerEnv.WEB_PUSH_VAPID_PRIVATE_KEY;
+  const subject = workerEnv.WEB_PUSH_VAPID_SUBJECT;
+  if (!publicKey && !privateKey && !subject) return null;
+  if (!publicKey || !privateKey || !subject) {
+    throw new Error(
+      "La configuration Web Push doit fournir les trois variables VAPID.",
+    );
+  }
+  return { publicKey, privateKey, subject };
 }

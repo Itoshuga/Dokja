@@ -67,10 +67,22 @@ export class DatabaseTrackingPersistence
     return this.execute(() => this.ready.addToLibrary(...args));
   }
 
+  updateLibraryStatus(
+    ...args: Parameters<TrackingRepository["updateLibraryStatus"]>
+  ) {
+    return this.execute(() => this.ready.updateLibraryStatus(...args));
+  }
+
   removeFromLibrary(
     ...args: Parameters<TrackingRepository["removeFromLibrary"]>
   ) {
     return this.execute(() => this.ready.removeFromLibrary(...args));
+  }
+
+  setNewChapterNotifications(
+    ...args: Parameters<TrackingRepository["setNewChapterNotifications"]>
+  ) {
+    return this.execute(() => this.ready.setNewChapterNotifications(...args));
   }
 
   setChapterRead(...args: Parameters<TrackingRepository["setChapterRead"]>) {

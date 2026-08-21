@@ -64,4 +64,12 @@ describe("ExplorePage", () => {
     act(() => vi.advanceTimersByTime(320));
     expect(mocks.replace).not.toHaveBeenCalled();
   });
+
+  it("clears the search with Escape", () => {
+    render(<ExplorePage />);
+    const searchbox = screen.getByRole("searchbox");
+    fireEvent.change(searchbox, { target: { value: "solo" } });
+    fireEvent.keyDown(searchbox, { key: "Escape" });
+    expect((searchbox as HTMLInputElement).value).toBe("");
+  });
 });

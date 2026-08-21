@@ -5,8 +5,18 @@ import { AppProviders } from "@/app/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  applicationName: "Dokja",
   title: "Dokja — Manga tracker",
   description: "Le socle mobile-first de votre suivi de lectures.",
+  icons: {
+    icon: "/icons/dokja-192.png",
+    apple: "/icons/dokja-apple-touch.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Dokja",
+  },
 };
 
 export const viewport: Viewport = {
@@ -20,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr">
+    <html data-scroll-behavior="smooth" lang="fr">
       <body>
         <AppProviders>{children}</AppProviders>
       </body>

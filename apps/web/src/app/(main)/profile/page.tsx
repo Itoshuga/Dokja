@@ -1,7 +1,8 @@
-import { Mail, UserRound } from "lucide-react";
+import { Mail } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { LogoutButton } from "@/components/logout-button";
+import { PushNotificationSettings } from "@/components/push-notification-settings";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ProfilePage() {
@@ -11,21 +12,40 @@ export default async function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <p className="text-sm font-semibold text-primary">Votre compte</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
+        Compte
+      </p>
+      <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] sm:text-4xl">
         Profil
       </h1>
-      <section className="mt-8 rounded-[1.75rem] border bg-card p-5 sm:p-7">
-        <span className="grid size-14 place-items-center rounded-2xl bg-secondary">
-          <UserRound aria-hidden="true" className="size-6" />
-        </span>
-        <div className="mt-5 flex min-w-0 items-center gap-3 text-muted-foreground">
-          <Mail aria-hidden="true" className="size-4 shrink-0" />
-          <p className="truncate text-sm font-medium text-foreground">
-            {data.user.email ?? "Email indisponible"}
-          </p>
+      <section className="mt-9">
+        <div className="flex items-center gap-4">
+          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-primary/10 text-xl font-bold text-primary">
+            {(data.user.email?.[0] ?? "D").toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="font-bold">Votre compte Dokja</p>
+            <p className="mt-1 truncate text-sm text-muted-foreground">
+              Vos lectures restent synchronisées avec ce compte.
+            </p>
+          </div>
         </div>
-        <div className="mt-7 border-t pt-5">
+        <div className="mt-9 border-y py-1">
+          <div className="flex min-h-14 min-w-0 items-center gap-3">
+            <Mail
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">Email</p>
+              <p className="mt-0.5 truncate text-sm font-semibold">
+                {data.user.email ?? "Email indisponible"}
+              </p>
+            </div>
+          </div>
+        </div>
+        <PushNotificationSettings />
+        <div className="mt-6">
           <LogoutButton />
         </div>
       </section>

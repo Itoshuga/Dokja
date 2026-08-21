@@ -39,6 +39,15 @@ export const LIBRARY_STATUSES = [
 
 export type LibraryStatus = (typeof LIBRARY_STATUSES)[number];
 
+/**
+ * Product default for a newly-discovered chapter. The persisted boolean can
+ * still be changed per series; this function is the single source of truth
+ * whenever a library status is created or changed.
+ */
+export function defaultNewChapterNotifications(status: LibraryStatus) {
+  return status === "READING";
+}
+
 export const PROVIDERS = [
   "MANGA_UPDATES",
   "MANGADEX",

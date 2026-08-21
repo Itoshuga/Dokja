@@ -24,6 +24,7 @@ Le flux de données est volontairement séparé en deux chemins :
 Recherche -> API -> MangaUpdates (résultats temporaires)
 Import choisi -> API -> provider -> PostgreSQL
 Scheduler -> PostgreSQL -> BullMQ -> worker -> service partagé -> MangaUpdates
+Chapter transaction -> PostgreSQL outbox -> BullMQ -> notifications in-app -> Web Push
 Next.js -> NestJS -> PostgreSQL
 ```
 
@@ -139,6 +140,10 @@ présente. Les détails du contrat provider, des mappings et des smoke tests son
 documentés dans
 [`docs/integrations/mangaupdates.md`](docs/integrations/mangaupdates.md).
 
+Les statuts personnels, les règles de reprise, les préférences d’alerte et les
+requêtes agrégées de la Library sont documentés dans
+[`docs/architecture/library-statuses.md`](docs/architecture/library-statuses.md).
+
 ## Redis, scheduler et worker
 
 Avec Docker disponible :
@@ -148,8 +153,10 @@ pnpm redis:up
 pnpm dev:worker
 ```
 
-Le processus lance un worker `catalog-sync` et un Job Scheduler global qui scanne
-chaque minute les sources MangaUpdates dues. Pour demander manuellement un job :
+Le processus lance les workers `catalog-sync`, `notifications` et, lorsque VAPID
+est configuré, `web-push-delivery`. Les Job Schedulers globaux scannent les
+sources MangaUpdates dues, les événements outbox non traités et les deliveries
+Push en attente. Pour demander manuellement un job catalogue :
 
 ```bash
 pnpm --filter @dokja/worker enqueue:series SERIES_UUID
@@ -165,6 +172,16 @@ Le job `refresh-series` ne contient que `{ seriesId }`. Il réutilise le même
 `SyncSeriesChaptersService` que l’endpoint technique de l’API. La déduplication
 BullMQ empêche plusieurs refreshs simultanés d’une même série, tandis que les
 contraintes PostgreSQL gardent les chapitres et releases idempotents.
+
+La découverte incrémentale de chapitres écrit un événement outbox dans la même
+transaction. Le fan-out asynchrone crée une seule notification groupée par
+utilisateur et synchronisation. Le backfill initial ne notifie jamais. Le modèle,
+les scénarios de crash et les routes sont détaillés dans
+[`docs/architecture/in-app-notifications.md`](docs/architecture/in-app-notifications.md).
+
+La PWA minimale, le Service Worker sans cache offline, les abonnements par
+appareil, VAPID et le worker de delivery sont documentés dans
+[`docs/architecture/web-push-pwa.md`](docs/architecture/web-push-pwa.md).
 
 Une instance Redis TCP compatible peut être utilisée via `REDIS_URL`. Upstash est
 compatible avec BullMQ via son endpoint Redis TCP/TLS, mais pas via son client
@@ -211,6 +228,14 @@ pnpm db:studio
 | `SYNC_SCHEDULER_INTERVAL_MS`         | Worker             | Non, défaut `60000`                  |
 | `SYNC_SCHEDULER_BATCH_SIZE`          | Worker             | Non, défaut `100`                    |
 | `SYNC_*_INTERVAL_MINUTES`            | API/worker         | Non, tiers `15/60/360/1440`          |
+| `NOTIFICATION_FANOUT_BATCH_SIZE`     | Worker             | Non, défaut `500`                    |
+| `NOTIFICATION_WORKER_CONCURRENCY`    | Worker             | Non, défaut `2`                      |
+| `NOTIFICATION_MAX_ATTEMPTS`          | Worker             | Non, défaut `8`                      |
+| `OUTBOX_DISPATCH_INTERVAL_MS`        | Worker             | Non, défaut `30000`                  |
+| `OUTBOX_DISPATCH_BATCH_SIZE`         | Worker             | Non, défaut `100`                    |
+| `WEB_PUSH_VAPID_PUBLIC_KEY`          | API/worker          | Pour activer Web Push                |
+| `WEB_PUSH_VAPID_PRIVATE_KEY`         | Worker uniquement   | Pour activer Web Push                |
+| `WEB_PUSH_VAPID_SUBJECT`             | Worker uniquement   | Pour activer Web Push                |
 | `SUPABASE_URL`                       | Serveur futur      | Non                                  |
 | `SUPABASE_ANON_KEY`                  | Serveur futur      | Non                                  |
 | `SUPABASE_SERVICE_ROLE_KEY`          | Serveur uniquement | Non                                  |
@@ -227,17 +252,11 @@ dans [`docs/architecture/automatic-sync.md`](docs/architecture/automatic-sync.md
 ## Limites volontaires actuelles
 
 - aucune authentification ou gestion de mot de passe maison ;
-- aucune route publique `GET /series/:id` : le service d’enqueue opportuniste est
-  prêt, mais le stale-while-revalidate n’est pas encore branché à un parcours ;
-- aucun dashboard de queue ni notification utilisateur ;
+- aucun email, digest ou notification mobile native ;
+- aucun cache offline ni synchronisation offline en arrière-plan ;
 - aucune recherche multi-provider ;
-- aucune interface finale de bibliothèque ou de progression.
+- aucun temps réel milliseconde pour les notifications.
 
 Les packages `ui` et `types` ne sont pas créés tant qu’aucun composant ou type
 n’est réellement partagé. Les composants shadcn spécifiques au produit restent
 pour l’instant dans `apps/web`.
-
-## Prochaine étape
-
-Construire le premier parcours utilisateur centré sur l’authentification,
-l’exploration, la bibliothèque et la progression de lecture.

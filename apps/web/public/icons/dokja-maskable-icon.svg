@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Dokja</title>
+  <rect width="512" height="512" fill="#6746d9"/>
+  <path fill="#fff" d="M166 142h82c84 0 135 44 135 114s-51 114-135 114h-82V142Zm78 176c45 0 72-21 72-62s-27-62-72-62h-14v124h14Z"/>
+</svg>

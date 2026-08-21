@@ -18,8 +18,11 @@ export type SuccessfulSyncMetadata = Readonly<{
 export type ChapterSyncPersistenceResult = Readonly<{
   chaptersCreated: number;
   chaptersExisting: number;
+  createdChapterIds: readonly string[];
+  discoveryEventId: string | null;
   releasesCreated: number;
   releasesExisting: number;
+  syncMode: "INITIAL_BACKFILL" | "INCREMENTAL_SYNC";
 }>;
 
 export interface ChapterSyncPersistence {

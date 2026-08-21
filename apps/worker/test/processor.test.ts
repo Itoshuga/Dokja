@@ -26,6 +26,11 @@ function successResult(chaptersCreated = 0) {
     chaptersDetected: 22,
     chaptersCreated,
     chaptersExisting: 22 - chaptersCreated,
+    createdChapterIds:
+      chaptersCreated > 0 ? ["00000000-0000-4000-8000-000000000022"] : [],
+    discoveryEventId:
+      chaptersCreated > 0 ? "00000000-0000-4000-8000-000000000099" : null,
+    syncMode: "INCREMENTAL_SYNC" as const,
     releasesCreated: chaptersCreated,
     releasesExisting: 22 - chaptersCreated,
     syncedAt: now,
@@ -85,7 +90,7 @@ function job(data: unknown, attemptsMade = 0) {
   };
 }
 
-test("a valid job calls the shared service and logs a new chapter", async () => {
+test("a valid job calls the shared service and logs a durable discovery", async () => {
   const calls: string[] = [];
   const harness = createHarness((id) => {
     calls.push(id);
@@ -99,8 +104,7 @@ test("a valid job calls the shared service and logs a new chapter", async () => 
   assert.equal(harness.attempts.length, 1);
   assert.ok(
     harness.logs.some(
-      (entry) =>
-        (entry as { event?: string }).event === "series-chapters-updated",
+      (entry) => (entry as { event?: string }).event === "chapter-discovered",
     ),
   );
 });

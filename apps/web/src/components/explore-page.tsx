@@ -1,11 +1,19 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, LoaderCircle, Search, SearchX } from "lucide-react";
+import {
+  ArrowRight,
+  Compass,
+  LoaderCircle,
+  Search,
+  SearchX,
+  X,
+} from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { CoverImage } from "@/components/cover-image";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { importSeries, queryKeys, searchSeries } from "@/lib/api";
@@ -31,6 +39,7 @@ export function ExplorePage() {
     queryKey: queryKeys.explore(debounced),
     queryFn: () => searchSeries(debounced),
     enabled: debounced.length >= 2,
+    staleTime: 5 * 60_000,
   });
   const openSeries = useMutation({
     mutationFn: importSeries,
@@ -40,15 +49,19 @@ export function ExplorePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <p className="text-sm font-semibold text-primary">Catalogue</p>
-      <h1 className="mt-2 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
-        Explorer
-      </h1>
-      <p className="mt-3 max-w-xl leading-7 text-muted-foreground">
-        Trouvez votre prochaine lecture et commencez à la suivre en un geste.
-      </p>
+      <header>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
+          Catalogue
+        </p>
+        <h1 className="mt-2 text-[2rem] font-bold tracking-[-0.04em] sm:text-4xl">
+          Explorer
+        </h1>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
+          Quel manga, manhwa ou manhua lisez-vous en ce moment ?
+        </p>
+      </header>
 
-      <div className="relative mt-7">
+      <div className="relative mt-6">
         <Search
           aria-hidden="true"
           className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
@@ -57,133 +70,175 @@ export function ExplorePage() {
           Rechercher un manga, manhwa ou manhua
         </label>
         <input
+          autoCapitalize="none"
           autoComplete="off"
-          className="h-14 w-full rounded-2xl border bg-card pl-12 pr-4 text-base shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10"
+          className="h-14 w-full rounded-2xl border bg-card pl-12 pr-12 text-base outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10"
+          enterKeyHint="search"
           id="series-search"
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher un manga…"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setQuery("");
+          }}
+          placeholder="Rechercher un titre…"
+          spellCheck={false}
           type="search"
           value={query}
         />
+        {query ? (
+          <button
+            aria-label="Effacer la recherche"
+            className="absolute right-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+            onClick={() => setQuery("")}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        ) : null}
       </div>
 
       <section aria-live="polite" className="mt-6">
         {query.trim().length < 2 ? (
-          <div className="rounded-[1.75rem] border border-dashed bg-card px-6 py-12 text-center">
-            <Search
-              aria-hidden="true"
-              className="mx-auto size-7 text-muted-foreground"
-            />
-            <p className="mt-4 font-semibold">Que souhaitez-vous lire ?</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Saisissez au moins deux caractères.
+          <div className="py-12 text-center sm:py-16">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
+              <Compass aria-hidden="true" className="size-5" />
+            </span>
+            <p className="mt-4 font-semibold">
+              Trouvez votre prochaine lecture
+            </p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Saisissez au moins deux caractères pour commencer.
             </p>
           </div>
         ) : search.isPending ? (
-          <div className="space-y-3" aria-label="Recherche en cours">
-            {[0, 1, 2].map((item) => (
-              <div
-                className="flex gap-4 rounded-3xl border bg-card p-3"
-                key={item}
-              >
-                <Skeleton className="h-28 w-20 shrink-0 rounded-2xl" />
-                <div className="flex-1 py-2">
-                  <Skeleton className="h-5 w-2/3" />
-                  <Skeleton className="mt-3 h-4 w-1/3" />
-                  <Skeleton className="mt-6 h-4 w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
+          <SearchLoading />
         ) : search.isError ? (
           <div
-            className="rounded-[1.75rem] bg-rose-50 px-6 py-8 text-center text-rose-800"
+            className="rounded-2xl bg-rose-50 px-5 py-7 text-center text-rose-800"
             role="alert"
           >
             <p className="font-semibold">
-              Recherche momentanément indisponible
+              La recherche externe est momentanément indisponible.
             </p>
-            <p className="mt-2 text-sm">
-              Votre bibliothèque reste accessible. Réessayez dans un instant.
+            <p className="mt-1.5 text-sm">
+              Votre bibliothèque reste accessible pendant ce temps.
             </p>
+            <Button
+              className="mt-4"
+              onClick={() => void search.refetch()}
+              variant="outline"
+            >
+              Réessayer
+            </Button>
           </div>
         ) : search.data.data.length === 0 ? (
-          <div className="rounded-[1.75rem] border border-dashed bg-card px-6 py-12 text-center">
+          <div className="py-12 text-center">
             <SearchX
               aria-hidden="true"
-              className="mx-auto size-7 text-muted-foreground"
+              className="mx-auto size-6 text-muted-foreground"
             />
-            <p className="mt-4 font-semibold">Aucun résultat</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Essayez un autre titre ou son nom original.
+            <p className="mt-4 font-semibold">
+              Aucun résultat pour « {debounced} »
+            </p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Essayez un titre alternatif ou son nom original.
             </p>
           </div>
         ) : (
-          <ul className="space-y-3">
-            {search.data.data.map((result) => {
-              const pending =
-                openSeries.isPending &&
-                openSeries.variables.externalId === result.externalId;
-              return (
-                <li key={`${result.provider}:${result.externalId}`}>
-                  <button
-                    className="group flex min-h-32 w-full items-center gap-4 rounded-3xl border bg-card p-3 text-left shadow-[0_1px_2px_rgba(26,23,20,0.04)] transition hover:border-stone-300 hover:shadow-sm disabled:opacity-60"
-                    disabled={openSeries.isPending}
-                    onClick={() =>
-                      openSeries.mutate({
-                        provider: result.provider,
-                        externalId: result.externalId,
-                      })
-                    }
-                    type="button"
-                  >
-                    <CoverImage
-                      alt={`Couverture de ${result.title}`}
-                      className="h-28 w-20 shrink-0 rounded-2xl"
-                      src={result.coverUrl}
-                    />
-                    <span className="min-w-0 flex-1 py-2">
-                      <span className="line-clamp-2 text-base font-bold leading-6">
-                        {result.title}
-                      </span>
-                      <span className="mt-2 block text-sm text-muted-foreground">
-                        {[typeLabel(result.type), result.publicationYear]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                      {result.matchedTitle &&
-                      result.matchedTitle !== result.title ? (
-                        <span className="mt-3 line-clamp-1 block text-xs text-muted-foreground">
-                          Trouvé via « {result.matchedTitle} »
+          <>
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">
+              {search.data.data.length} résultat
+              {search.data.data.length > 1 ? "s" : ""}
+            </p>
+            <ul className="divide-y border-y">
+              {search.data.data.map((result) => {
+                const pending =
+                  openSeries.isPending &&
+                  openSeries.variables.externalId === result.externalId;
+                return (
+                  <li key={`${result.provider}:${result.externalId}`}>
+                    <button
+                      aria-busy={pending}
+                      className="group flex min-h-[7.5rem] w-full items-center gap-3 py-3 text-left transition disabled:cursor-wait disabled:opacity-60 sm:gap-4"
+                      disabled={openSeries.isPending}
+                      onClick={() =>
+                        openSeries.mutate({
+                          provider: result.provider,
+                          externalId: result.externalId,
+                        })
+                      }
+                      type="button"
+                    >
+                      <CoverImage
+                        alt={`Couverture de ${result.title}`}
+                        className="h-24 w-16 shrink-0 rounded-lg"
+                        sizes="64px"
+                        src={result.coverUrl}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-sm font-bold leading-5 group-hover:text-primary sm:text-base sm:leading-6">
+                          {result.title}
                         </span>
-                      ) : null}
-                    </span>
-                    {pending ? (
-                      <LoaderCircle
-                        aria-label="Ouverture en cours"
-                        className="mr-2 size-5 shrink-0 animate-spin"
-                      />
-                    ) : (
-                      <ArrowRight
-                        aria-hidden="true"
-                        className="mr-2 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"
-                      />
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                        <span className="mt-1.5 block text-sm text-muted-foreground">
+                          {[typeLabel(result.type), result.publicationYear]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        {pending ? (
+                          <span className="mt-2 block text-xs font-semibold text-primary">
+                            Ouverture de la série…
+                          </span>
+                        ) : result.matchedTitle &&
+                          result.matchedTitle !== result.title ? (
+                          <span className="mt-2 line-clamp-1 block text-xs text-muted-foreground">
+                            Aussi trouvé sous « {result.matchedTitle} »
+                          </span>
+                        ) : null}
+                      </span>
+                      {pending ? (
+                        <LoaderCircle
+                          aria-label="Ouverture en cours"
+                          className="mr-1 size-5 shrink-0 animate-spin text-primary"
+                        />
+                      ) : (
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="mr-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                        />
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
         {openSeries.isError ? (
           <p
-            className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700"
+            className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700"
             role="alert"
           >
-            Impossible d’ouvrir cette série pour le moment.
+            Impossible d’ouvrir cette série pour le moment. Vous pouvez
+            réessayer.
           </p>
         ) : null}
       </section>
+    </div>
+  );
+}
+
+function SearchLoading() {
+  return (
+    <div className="divide-y border-y" aria-label="Recherche en cours">
+      {[0, 1, 2, 3].map((item) => (
+        <div className="flex gap-3 py-3 sm:gap-4" key={item}>
+          <Skeleton className="h-24 w-16 shrink-0 rounded-lg" />
+          <div className="flex-1 py-2">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="mt-3 h-3 w-1/3" />
+            <Skeleton className="mt-5 h-3 w-1/2" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

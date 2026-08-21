@@ -1,6 +1,6 @@
 import type { InfiniteData } from "@tanstack/react-query";
 
-import type { Progress, SeriesDetailResponse } from "@/lib/api";
+import type { LibraryStatus, Progress, SeriesDetailResponse } from "@/lib/api";
 
 export type SeriesCache = InfiniteData<SeriesDetailResponse, number>;
 
@@ -8,6 +8,7 @@ function withProgress(
   cache: SeriesCache,
   progress: Progress,
   inLibrary?: boolean,
+  libraryStatus?: LibraryStatus | null,
 ) {
   return {
     ...cache,
@@ -15,7 +16,24 @@ function withProgress(
       ...page,
       data: {
         ...page.data,
-        ...(inLibrary === undefined ? {} : { inLibrary }),
+        ...(inLibrary === undefined
+          ? {}
+          : {
+              inLibrary,
+              libraryStatus: inLibrary
+                ? (libraryStatus ??
+                  (page.data.libraryStatus === "PLANNED" ||
+                  page.data.libraryStatus === null
+                    ? "READING"
+                    : page.data.libraryStatus))
+                : null,
+              notifyNewChapters: inLibrary
+                ? page.data.libraryStatus === "PLANNED" ||
+                  page.data.libraryStatus === null
+                  ? true
+                  : (page.data.notifyNewChapters ?? true)
+                : null,
+            }),
         progress,
       },
     })),
@@ -96,17 +114,27 @@ export function readThroughInCache(cache: SeriesCache, chapterId: string) {
 export function replaceSeriesProgress(
   cache: SeriesCache,
   progress: Progress,
-  inLibrary = true,
+  inLibrary?: boolean,
+  libraryStatus?: LibraryStatus | null,
 ) {
-  return withProgress(cache, progress, inLibrary);
+  return withProgress(cache, progress, inLibrary, libraryStatus);
 }
 
-export function setLibraryState(cache: SeriesCache, inLibrary: boolean) {
+export function setLibraryState(
+  cache: SeriesCache,
+  inLibrary: boolean,
+  status: LibraryStatus = "PLANNED",
+) {
   return {
     ...cache,
     pages: cache.pages.map((page) => ({
       ...page,
-      data: { ...page.data, inLibrary },
+      data: {
+        ...page.data,
+        inLibrary,
+        libraryStatus: inLibrary ? status : null,
+        notifyNewChapters: inLibrary ? status === "READING" : null,
+      },
     })),
   };
 }

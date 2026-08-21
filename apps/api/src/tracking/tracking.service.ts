@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 
 import { TRACKING_PERSISTENCE } from "./tracking.contracts";
 import type { TrackingPersistence } from "./tracking.contracts";
+import type { LibraryQuery } from "./tracking.schemas";
 import { CatalogRefreshService } from "../catalog/catalog-refresh.service";
 
 @Injectable()
@@ -18,12 +19,14 @@ export class TrackingService {
     userId: string | null,
     page: number,
     limit: number,
+    chapterId: string | null,
   ) {
     const record = await this.persistence.findSeriesBySlug(
       slug,
       userId,
       page,
       limit,
+      chapterId,
     );
     if (!record) {
       throw new NotFoundException({
@@ -36,6 +39,8 @@ export class TrackingService {
       data: {
         series: record.series,
         inLibrary: record.inLibrary,
+        libraryStatus: record.libraryStatus,
+        notifyNewChapters: record.notifyNewChapters,
         progress: record.progress,
         chapters: record.chapters,
         pagination: record.pagination,
@@ -43,19 +48,72 @@ export class TrackingService {
     };
   }
 
-  async getLibrary(userId: string) {
-    return { data: await this.persistence.listLibrary(userId) };
+  async getLibrary(
+    userId: string,
+    query: LibraryQuery = {
+      q: "",
+      sort: "RECENTLY_READ",
+      page: 1,
+      limit: 24,
+    },
+  ) {
+    return {
+      data: await this.persistence.listLibrary(userId, {
+        status: query.status ?? null,
+        query: query.q,
+        sort: query.sort,
+        page: query.page,
+        perPage: query.limit,
+      }),
+    };
   }
 
-  async addToLibrary(userId: string, seriesId: string) {
-    const entry = await this.persistence.addToLibrary(userId, seriesId);
+  async addToLibrary(
+    userId: string,
+    seriesId: string,
+    status:
+      "READING" | "PLANNED" | "PAUSED" | "COMPLETED" | "DROPPED" = "PLANNED",
+  ) {
+    const entry = await this.persistence.addToLibrary(userId, seriesId, status);
     if (!entry) {
       throw new NotFoundException({
         code: "SERIES_NOT_FOUND",
         message: "Cette série est introuvable.",
       });
     }
-    return { data: { seriesId, inLibrary: true } };
+    return {
+      data: {
+        seriesId,
+        inLibrary: true,
+        status: entry.status,
+        notifyNewChapters: entry.notifyNewChapters,
+      },
+    };
+  }
+
+  async updateLibraryStatus(
+    userId: string,
+    seriesId: string,
+    status: "READING" | "PLANNED" | "PAUSED" | "COMPLETED" | "DROPPED",
+  ) {
+    const entry = await this.persistence.updateLibraryStatus(
+      userId,
+      seriesId,
+      status,
+    );
+    if (!entry) {
+      throw new NotFoundException({
+        code: "LIBRARY_ENTRY_NOT_FOUND",
+        message: "Cette série n’est pas dans votre bibliothèque.",
+      });
+    }
+    return {
+      data: {
+        seriesId,
+        status: entry.status,
+        notifyNewChapters: entry.notifyNewChapters,
+      },
+    };
   }
 
   async removeFromLibrary(userId: string, seriesId: string) {
@@ -63,13 +121,32 @@ export class TrackingService {
     return { data: { seriesId, inLibrary: false, progressPreserved: true } };
   }
 
+  async setNewChapterNotifications(
+    userId: string,
+    seriesId: string,
+    enabled: boolean,
+  ) {
+    const result = await this.persistence.setNewChapterNotifications(
+      userId,
+      seriesId,
+      enabled,
+    );
+    if (!result) {
+      throw new NotFoundException({
+        code: "LIBRARY_ENTRY_NOT_FOUND",
+        message: "Cette série n’est pas dans votre bibliothèque.",
+      });
+    }
+    return { data: { seriesId, notifyNewChapters: result.notifyNewChapters } };
+  }
+
   async setChapterRead(userId: string, chapterId: string, read: boolean) {
-    const seriesId = await this.persistence.setChapterRead(
+    const result = await this.persistence.setChapterRead(
       userId,
       chapterId,
       read,
     );
-    if (!seriesId) {
+    if (!result) {
       throw new NotFoundException({
         code: "CHAPTER_NOT_FOUND",
         message: "Ce chapitre est introuvable.",
@@ -80,7 +157,8 @@ export class TrackingService {
         chapterId,
         read,
         inLibrary: read ? true : undefined,
-        progress: await this.persistence.getProgress(userId, seriesId),
+        libraryStatus: result.status,
+        progress: await this.persistence.getProgress(userId, result.seriesId),
       },
     };
   }
@@ -103,6 +181,7 @@ export class TrackingService {
         chapterId,
         markedThrough: result.markedThrough,
         inLibrary: true,
+        libraryStatus: result.status,
         progress: await this.persistence.getProgress(userId, seriesId),
       },
     };

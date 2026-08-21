@@ -9,6 +9,10 @@ const optionalSecret = z.preprocess(
   emptyStringToUndefined,
   z.string().min(1).optional(),
 );
+const optionalVapidPublicKey = z.preprocess(
+  emptyStringToUndefined,
+  z.string().min(40).max(200).regex(/^[A-Za-z0-9_-]+$/).optional(),
+);
 
 const apiEnvSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
@@ -77,6 +81,7 @@ const apiEnvSchema = z.object({
   SUPABASE_URL: optionalUrl,
   SUPABASE_ANON_KEY: optionalSecret,
   SUPABASE_SERVICE_ROLE_KEY: optionalSecret,
+  WEB_PUSH_VAPID_PUBLIC_KEY: optionalVapidPublicKey,
 });
 
 export type ApiEnvironment = z.infer<typeof apiEnvSchema>;

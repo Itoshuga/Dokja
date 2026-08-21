@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SeriesDetailResponse } from "@/lib/api";
 import {
   readThroughInCache,
+  setLibraryState,
   toggleChapterInCache,
   type SeriesCache,
 } from "@/lib/series-cache";
@@ -27,6 +28,8 @@ function cache(readIndexes: number[] = []): SeriesCache {
         alternativeTitles: [],
       },
       inLibrary: false,
+      libraryStatus: null,
+      notifyNewChapters: null,
       progress: {
         read: readIndexes.length,
         total: 5,
@@ -50,6 +53,14 @@ function cache(readIndexes: number[] = []): SeriesCache {
 }
 
 describe("series optimistic cache", () => {
+  it("adds a series as Planned with notifications disabled", () => {
+    const added = setLibraryState(cache(), true);
+    expect(added.pages[0]?.data.libraryStatus).toBe("PLANNED");
+    expect(added.pages[0]?.data.notifyNewChapters).toBe(false);
+    const removed = setLibraryState(added, false);
+    expect(removed.pages[0]?.data.notifyNewChapters).toBeNull();
+  });
+
   it("toggles a chapter and recalculates progress immediately", () => {
     const updated = toggleChapterInCache(cache(), ids[0]!, true);
     expect(updated.pages[0]?.data.chapters[0]?.read).toBe(true);

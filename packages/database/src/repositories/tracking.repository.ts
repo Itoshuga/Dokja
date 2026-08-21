@@ -1,4 +1,19 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  max,
+  sql,
+} from "drizzle-orm";
+import {
+  defaultNewChapterNotifications,
+  type LibraryStatus,
+} from "@dokja/domain";
 
 import type { Database } from "../client.js";
 import {
@@ -55,6 +70,8 @@ export type SeriesDetailRecord = Readonly<{
     alternativeTitles: readonly string[];
   }>;
   inLibrary: boolean;
+  libraryStatus: LibraryStatus | null;
+  notifyNewChapters: boolean | null;
   progress: ProgressSnapshot;
   chapters: readonly TrackingChapter[];
   pagination: Readonly<{
@@ -68,20 +85,69 @@ export type SeriesDetailRecord = Readonly<{
 export type LibraryItemRecord = Readonly<{
   entryId: string;
   status: (typeof libraryEntries.$inferSelect)["status"];
+  notifyNewChapters: boolean;
   addedAt: Date;
+  updatedAt: Date;
+  lastReadAt: Date | null;
+  latestChapterAt: Date | null;
   series: Readonly<{
     id: string;
     slug: string;
     title: string;
     type: (typeof series.$inferSelect)["type"];
+    status: (typeof series.$inferSelect)["status"];
     coverUrl: string | null;
   }>;
   progress: ProgressSnapshot;
+  remaining: number;
+  isUpToDate: boolean;
+}>;
+
+export const LIBRARY_SORTS = [
+  "RECENTLY_READ",
+  "RECENTLY_UPDATED",
+  "RECENTLY_ADDED",
+  "TITLE",
+  "PROGRESS",
+] as const;
+
+export type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
+export type LibraryListOptions = Readonly<{
+  status: LibraryStatus | null;
+  query: string;
+  sort: LibrarySort;
+  page: number;
+  perPage: number;
+}>;
+
+export type LibraryCounts = Record<"ALL" | LibraryStatus, number>;
+
+export type LibraryPageRecord = Readonly<{
+  items: readonly LibraryItemRecord[];
+  continueReading: readonly LibraryItemRecord[];
+  counts: LibraryCounts;
+  pagination: Readonly<{
+    page: number;
+    perPage: number;
+    totalItems: number;
+    totalPages: number;
+  }>;
 }>;
 
 function percentage(read: number, total: number) {
   if (total === 0) return 0;
   return Math.round((read / total) * 1_000) / 10;
+}
+
+export function pageContainingChapter(
+  orderedChapterIds: readonly string[],
+  chapterId: string,
+  perPage: number,
+  fallbackPage: number,
+) {
+  const targetIndex = orderedChapterIds.indexOf(chapterId);
+  return targetIndex < 0 ? fallbackPage : Math.floor(targetIndex / perPage) + 1;
 }
 
 export class TrackingRepository {
@@ -92,6 +158,7 @@ export class TrackingRepository {
     userId: string | null,
     page: number,
     perPage: number,
+    chapterId: string | null,
   ): Promise<SeriesDetailRecord | null> {
     const [record] = await this.db
       .select({
@@ -110,6 +177,21 @@ export class TrackingRepository {
       .limit(1);
 
     if (!record) return null;
+
+    let resolvedPage = page;
+    if (chapterId) {
+      const orderedChapters = await this.db
+        .select({ id: chapters.id })
+        .from(chapters)
+        .where(eq(chapters.seriesId, record.id))
+        .orderBy(...canonicalChapterOrder);
+      resolvedPage = pageContainingChapter(
+        orderedChapters.map((chapter) => chapter.id),
+        chapterId,
+        perPage,
+        page,
+      );
+    }
 
     const [titles, progress, chapterRows, inLibrary, source] =
       await Promise.all([
@@ -142,7 +224,7 @@ export class TrackingRepository {
               .where(eq(chapters.seriesId, record.id))
               .orderBy(...canonicalChapterOrder)
               .limit(perPage)
-              .offset((page - 1) * perPage)
+              .offset((resolvedPage - 1) * perPage)
           : this.db
               .select({
                 id: chapters.id,
@@ -158,10 +240,14 @@ export class TrackingRepository {
               .where(eq(chapters.seriesId, record.id))
               .orderBy(...canonicalChapterOrder)
               .limit(perPage)
-              .offset((page - 1) * perPage),
+              .offset((resolvedPage - 1) * perPage),
         userId
           ? this.db
-              .select({ id: libraryEntries.id })
+              .select({
+                id: libraryEntries.id,
+                status: libraryEntries.status,
+                notifyNewChapters: libraryEntries.notifyNewChapters,
+              })
               .from(libraryEntries)
               .where(
                 and(
@@ -188,6 +274,8 @@ export class TrackingRepository {
         alternativeTitles: titles.map((title) => title.title),
       },
       inLibrary: inLibrary.length > 0,
+      libraryStatus: inLibrary[0]?.status ?? null,
+      notifyNewChapters: inLibrary[0]?.notifyNewChapters ?? null,
       progress,
       chapters: chapterRows.map((chapter) => ({
         id: chapter.id,
@@ -200,7 +288,7 @@ export class TrackingRepository {
         read: chapter.readAt !== null,
       })),
       pagination: {
-        page,
+        page: resolvedPage,
         perPage,
         totalItems: progress.total,
         totalPages: Math.ceil(progress.total / perPage),
@@ -208,45 +296,139 @@ export class TrackingRepository {
     };
   }
 
-  async listLibrary(userId: string): Promise<readonly LibraryItemRecord[]> {
-    const aggregates = await this.db
-      .select({
-        entryId: libraryEntries.id,
-        status: libraryEntries.status,
-        addedAt: libraryEntries.createdAt,
-        seriesId: series.id,
-        slug: series.slug,
-        title: series.title,
-        type: series.type,
-        coverUrl: series.coverUrl,
-        total: count(chapters.id),
-        read: count(chapterProgress.chapterId),
-      })
-      .from(libraryEntries)
-      .innerJoin(series, eq(series.id, libraryEntries.seriesId))
-      .leftJoin(chapters, eq(chapters.seriesId, series.id))
-      .leftJoin(
-        chapterProgress,
-        and(
-          eq(chapterProgress.chapterId, chapters.id),
-          eq(chapterProgress.userId, userId),
-        ),
-      )
-      .where(eq(libraryEntries.userId, userId))
-      .groupBy(
-        libraryEntries.id,
-        libraryEntries.status,
-        libraryEntries.createdAt,
-        libraryEntries.updatedAt,
-        series.id,
-        series.slug,
-        series.title,
-        series.type,
-        series.coverUrl,
-      )
-      .orderBy(desc(libraryEntries.updatedAt));
+  async listLibrary(
+    userId: string,
+    options: LibraryListOptions,
+  ): Promise<LibraryPageRecord> {
+    const itemFilters = [eq(libraryEntries.userId, userId)];
+    if (options.status) {
+      itemFilters.push(eq(libraryEntries.status, options.status));
+    }
+    if (options.query) {
+      itemFilters.push(ilike(series.title, `%${options.query}%`));
+    }
 
-    const seriesIds = aggregates.map((item) => item.seriesId);
+    const aggregateSelection = {
+      entryId: libraryEntries.id,
+      status: libraryEntries.status,
+      notifyNewChapters: libraryEntries.notifyNewChapters,
+      addedAt: libraryEntries.createdAt,
+      updatedAt: libraryEntries.updatedAt,
+      seriesId: series.id,
+      slug: series.slug,
+      title: series.title,
+      type: series.type,
+      seriesStatus: series.status,
+      coverUrl: series.coverUrl,
+      total: count(chapters.id),
+      read: count(chapterProgress.chapterId),
+      lastReadAt: max(chapterProgress.readAt),
+      latestChapterAt: max(chapters.createdAt),
+    } as const;
+    const groupBy = [
+      libraryEntries.id,
+      libraryEntries.status,
+      libraryEntries.notifyNewChapters,
+      libraryEntries.createdAt,
+      libraryEntries.updatedAt,
+      series.id,
+      series.slug,
+      series.title,
+      series.type,
+      series.status,
+      series.coverUrl,
+    ] as const;
+    const orderBy = (() => {
+      switch (options.sort) {
+        case "RECENTLY_UPDATED":
+          return [
+            sql`${max(chapters.createdAt)} desc nulls last`,
+            desc(libraryEntries.updatedAt),
+          ] as const;
+        case "RECENTLY_ADDED":
+          return [desc(libraryEntries.createdAt)] as const;
+        case "TITLE":
+          return [asc(sql`lower(${series.title})`)] as const;
+        case "PROGRESS":
+          return [
+            desc(
+              sql`case when count(${chapters.id}) = 0 then 0 else count(${chapterProgress.chapterId})::float / count(${chapters.id}) end`,
+            ),
+            asc(sql`lower(${series.title})`),
+          ] as const;
+        case "RECENTLY_READ":
+        default:
+          return [
+            sql`${max(chapterProgress.readAt)} desc nulls last`,
+            desc(libraryEntries.updatedAt),
+          ] as const;
+      }
+    })();
+
+    const [aggregates, continueAggregates, statusCounts, [filteredCount]] =
+      await Promise.all([
+        this.db
+          .select(aggregateSelection)
+          .from(libraryEntries)
+          .innerJoin(series, eq(series.id, libraryEntries.seriesId))
+          .leftJoin(chapters, eq(chapters.seriesId, series.id))
+          .leftJoin(
+            chapterProgress,
+            and(
+              eq(chapterProgress.chapterId, chapters.id),
+              eq(chapterProgress.userId, userId),
+            ),
+          )
+          .where(and(...itemFilters))
+          .groupBy(...groupBy)
+          .orderBy(...orderBy, asc(libraryEntries.id))
+          .limit(options.perPage)
+          .offset((options.page - 1) * options.perPage),
+        this.db
+          .select(aggregateSelection)
+          .from(libraryEntries)
+          .innerJoin(series, eq(series.id, libraryEntries.seriesId))
+          .leftJoin(chapters, eq(chapters.seriesId, series.id))
+          .leftJoin(
+            chapterProgress,
+            and(
+              eq(chapterProgress.chapterId, chapters.id),
+              eq(chapterProgress.userId, userId),
+            ),
+          )
+          .where(
+            and(
+              eq(libraryEntries.userId, userId),
+              eq(libraryEntries.status, "READING"),
+            ),
+          )
+          .groupBy(...groupBy)
+          .having(
+            sql`count(${chapters.id}) > count(${chapterProgress.chapterId})`,
+          )
+          .orderBy(
+            sql`${max(chapterProgress.readAt)} desc nulls last`,
+            desc(libraryEntries.updatedAt),
+            asc(libraryEntries.id),
+          )
+          .limit(4),
+        this.db
+          .select({ status: libraryEntries.status, value: count() })
+          .from(libraryEntries)
+          .where(eq(libraryEntries.userId, userId))
+          .groupBy(libraryEntries.status),
+        this.db
+          .select({ value: count() })
+          .from(libraryEntries)
+          .innerJoin(series, eq(series.id, libraryEntries.seriesId))
+          .where(and(...itemFilters)),
+      ]);
+
+    const seriesIds = [
+      ...new Set(
+        [...aggregates, ...continueAggregates].map((item) => item.seriesId),
+      ),
+    ];
     const nextChapters =
       seriesIds.length === 0
         ? []
@@ -271,25 +453,27 @@ export class TrackingRepository {
               ),
             )
             .orderBy(asc(chapters.seriesId), ...canonicalChapterOrder);
-
     const nextBySeries = new Map(
       nextChapters.map((chapter) => [chapter.seriesId, chapter] as const),
     );
-
-    return aggregates.map((item) => {
+    const toItem = (item: (typeof aggregates)[number]): LibraryItemRecord => {
       const total = Number(item.total);
-      const read = Number(item.read);
+      const read = Math.min(total, Number(item.read));
       const next = nextBySeries.get(item.seriesId);
-
       return {
         entryId: item.entryId,
         status: item.status,
+        notifyNewChapters: item.notifyNewChapters,
         addedAt: item.addedAt,
+        updatedAt: item.updatedAt,
+        lastReadAt: item.lastReadAt,
+        latestChapterAt: item.latestChapterAt,
         series: {
           id: item.seriesId,
           slug: item.slug,
           title: item.title,
           type: item.type,
+          status: item.seriesStatus,
           coverUrl: item.coverUrl,
         },
         progress: {
@@ -300,11 +484,41 @@ export class TrackingRepository {
             ? { id: next.id, numberLabel: next.numberLabel }
             : null,
         },
+        remaining: Math.max(0, total - read),
+        isUpToDate: total > 0 && read === total,
       };
-    });
+    };
+    const counts: LibraryCounts = {
+      ALL: 0,
+      READING: 0,
+      PLANNED: 0,
+      PAUSED: 0,
+      COMPLETED: 0,
+      DROPPED: 0,
+    };
+    for (const row of statusCounts) {
+      counts[row.status] = Number(row.value);
+      counts.ALL += Number(row.value);
+    }
+    const totalItems = Number(filteredCount?.value ?? 0);
+    return {
+      items: aggregates.map(toItem),
+      continueReading: continueAggregates.map(toItem),
+      counts,
+      pagination: {
+        page: options.page,
+        perPage: options.perPage,
+        totalItems,
+        totalPages: Math.ceil(totalItems / options.perPage),
+      },
+    };
   }
 
-  async addToLibrary(userId: string, seriesId: string) {
+  async addToLibrary(
+    userId: string,
+    seriesId: string,
+    status: LibraryStatus = "PLANNED",
+  ) {
     return this.db.transaction(async (transaction) => {
       const [existingSeries] = await transaction
         .select({ id: series.id })
@@ -315,7 +529,12 @@ export class TrackingRepository {
 
       const [created] = await transaction
         .insert(libraryEntries)
-        .values({ userId, seriesId, status: "READING" })
+        .values({
+          userId,
+          seriesId,
+          status,
+          notifyNewChapters: defaultNewChapterNotifications(status),
+        })
         .onConflictDoNothing({
           target: [libraryEntries.userId, libraryEntries.seriesId],
         })
@@ -336,6 +555,49 @@ export class TrackingRepository {
     });
   }
 
+  async updateLibraryStatus(
+    userId: string,
+    seriesId: string,
+    status: LibraryStatus,
+  ) {
+    return this.db.transaction(async (transaction) => {
+      const [existing] = await transaction
+        .select({
+          status: libraryEntries.status,
+          notifyNewChapters: libraryEntries.notifyNewChapters,
+        })
+        .from(libraryEntries)
+        .where(
+          and(
+            eq(libraryEntries.userId, userId),
+            eq(libraryEntries.seriesId, seriesId),
+          ),
+        )
+        .limit(1);
+      if (!existing) return null;
+      if (existing.status === status) return existing;
+
+      const [updated] = await transaction
+        .update(libraryEntries)
+        .set({
+          status,
+          notifyNewChapters: defaultNewChapterNotifications(status),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(libraryEntries.userId, userId),
+            eq(libraryEntries.seriesId, seriesId),
+          ),
+        )
+        .returning({
+          status: libraryEntries.status,
+          notifyNewChapters: libraryEntries.notifyNewChapters,
+        });
+      return updated ?? null;
+    });
+  }
+
   async removeFromLibrary(userId: string, seriesId: string) {
     const removed = await this.db
       .delete(libraryEntries)
@@ -347,6 +609,24 @@ export class TrackingRepository {
       )
       .returning({ id: libraryEntries.id });
     return removed.length > 0;
+  }
+
+  async setNewChapterNotifications(
+    userId: string,
+    seriesId: string,
+    enabled: boolean,
+  ) {
+    const [updated] = await this.db
+      .update(libraryEntries)
+      .set({ notifyNewChapters: enabled, updatedAt: new Date() })
+      .where(
+        and(
+          eq(libraryEntries.userId, userId),
+          eq(libraryEntries.seriesId, seriesId),
+        ),
+      )
+      .returning({ notifyNewChapters: libraryEntries.notifyNewChapters });
+    return updated ?? null;
   }
 
   async setChapterRead(userId: string, chapterId: string, read: boolean) {
@@ -361,10 +641,29 @@ export class TrackingRepository {
       if (read) {
         await transaction
           .insert(libraryEntries)
-          .values({ userId, seriesId: chapter.seriesId, status: "READING" })
+          .values({
+            userId,
+            seriesId: chapter.seriesId,
+            status: "READING",
+            notifyNewChapters: true,
+          })
           .onConflictDoNothing({
             target: [libraryEntries.userId, libraryEntries.seriesId],
           });
+        await transaction
+          .update(libraryEntries)
+          .set({
+            status: "READING",
+            notifyNewChapters: true,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(libraryEntries.userId, userId),
+              eq(libraryEntries.seriesId, chapter.seriesId),
+              eq(libraryEntries.status, "PLANNED"),
+            ),
+          );
         await transaction
           .insert(chapterProgress)
           .values({ userId, chapterId })
@@ -382,7 +681,17 @@ export class TrackingRepository {
           );
       }
 
-      return chapter.seriesId;
+      const [entry] = await transaction
+        .select({ status: libraryEntries.status })
+        .from(libraryEntries)
+        .where(
+          and(
+            eq(libraryEntries.userId, userId),
+            eq(libraryEntries.seriesId, chapter.seriesId),
+          ),
+        )
+        .limit(1);
+      return { seriesId: chapter.seriesId, status: entry?.status ?? null };
     });
   }
 
@@ -400,10 +709,29 @@ export class TrackingRepository {
 
       await transaction
         .insert(libraryEntries)
-        .values({ userId, seriesId, status: "READING" })
+        .values({
+          userId,
+          seriesId,
+          status: "READING",
+          notifyNewChapters: true,
+        })
         .onConflictDoNothing({
           target: [libraryEntries.userId, libraryEntries.seriesId],
         });
+      await transaction
+        .update(libraryEntries)
+        .set({
+          status: "READING",
+          notifyNewChapters: true,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(libraryEntries.userId, userId),
+            eq(libraryEntries.seriesId, seriesId),
+            eq(libraryEntries.status, "PLANNED"),
+          ),
+        );
 
       const values = ordered.slice(0, targetIndex + 1).map((chapter) => ({
         userId,
@@ -416,7 +744,17 @@ export class TrackingRepository {
           .onConflictDoNothing();
       }
 
-      return { markedThrough: values.length };
+      const [entry] = await transaction
+        .select({ status: libraryEntries.status })
+        .from(libraryEntries)
+        .where(
+          and(
+            eq(libraryEntries.userId, userId),
+            eq(libraryEntries.seriesId, seriesId),
+          ),
+        )
+        .limit(1);
+      return { markedThrough: values.length, status: entry?.status ?? null };
     });
   }
 

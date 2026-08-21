@@ -1,4 +1,10 @@
-import type { LibraryItemRecord, ProgressSnapshot } from "@dokja/database";
+import type {
+  LibraryItemRecord,
+  LibraryListOptions,
+  LibraryPageRecord,
+  ProgressSnapshot,
+} from "@dokja/database";
+import type { LibraryStatus } from "@dokja/domain";
 
 import type { TrackingPersistence } from "./tracking.contracts";
 import { TrackingService } from "./tracking.service";
@@ -15,43 +21,128 @@ const chapterIds = ["1", "2", "2.5", "3", "4"].map((number, index) => ({
 
 class MemoryTrackingPersistence implements TrackingPersistence {
   readonly library = new Set<string>();
+  readonly statuses = new Map<string, LibraryStatus>();
   readonly progress = new Map<string, Date>();
+  readonly notificationPreferences = new Map<string, boolean>();
 
   async findSeriesBySlug() {
     await Promise.resolve();
     return null;
   }
 
-  async listLibrary(userId: string): Promise<readonly LibraryItemRecord[]> {
-    if (!this.library.has(`${userId}:${SERIES_ID}`)) return [];
-    const progress = await this.getProgress(userId, SERIES_ID);
-    return [
-      {
-        entryId: "00000000-0000-4000-8000-000000000100",
-        status: "READING",
-        addedAt: new Date("2026-01-01T00:00:00Z"),
-        series: {
-          id: SERIES_ID,
-          slug: "test-series",
-          title: "Test Series",
-          type: "MANGA",
-          coverUrl: null,
+  async listLibrary(
+    userId: string,
+    options: LibraryListOptions,
+  ): Promise<LibraryPageRecord> {
+    const key = `${userId}:${SERIES_ID}`;
+    const status = this.statuses.get(key) ?? "PLANNED";
+    const included =
+      this.library.has(key) &&
+      (!options.status || options.status === status) &&
+      (!options.query || "Test Series".toLowerCase().includes(options.query));
+    const counts = {
+      ALL: this.library.has(key) ? 1 : 0,
+      READING: status === "READING" && this.library.has(key) ? 1 : 0,
+      PLANNED: status === "PLANNED" && this.library.has(key) ? 1 : 0,
+      PAUSED: status === "PAUSED" && this.library.has(key) ? 1 : 0,
+      COMPLETED: status === "COMPLETED" && this.library.has(key) ? 1 : 0,
+      DROPPED: status === "DROPPED" && this.library.has(key) ? 1 : 0,
+    };
+    if (!included) {
+      return {
+        items: [],
+        continueReading: [],
+        counts,
+        pagination: {
+          page: options.page,
+          perPage: options.perPage,
+          totalItems: 0,
+          totalPages: 0,
         },
-        progress,
+      };
+    }
+    const progress = await this.getProgress(userId, SERIES_ID);
+    const item: LibraryItemRecord = {
+      entryId: "00000000-0000-4000-8000-000000000100",
+      status,
+      notifyNewChapters:
+        this.notificationPreferences.get(key) ?? status === "READING",
+      addedAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+      lastReadAt: null,
+      latestChapterAt: new Date("2026-01-01T00:00:00Z"),
+      series: {
+        id: SERIES_ID,
+        slug: "test-series",
+        title: "Test Series",
+        type: "MANGA",
+        status: "ONGOING",
+        coverUrl: null,
       },
-    ];
+      progress,
+      remaining: progress.total - progress.read,
+      isUpToDate: progress.total > 0 && progress.read === progress.total,
+    };
+    return {
+      items: [item],
+      continueReading:
+        status === "READING" && progress.nextChapter ? [item] : [],
+      counts,
+      pagination: {
+        page: options.page,
+        perPage: options.perPage,
+        totalItems: 1,
+        totalPages: 1,
+      },
+    };
   }
 
-  async addToLibrary(userId: string, seriesId: string) {
+  async addToLibrary(
+    userId: string,
+    seriesId: string,
+    status: LibraryStatus = "PLANNED",
+  ) {
     await Promise.resolve();
     if (seriesId !== SERIES_ID) return null;
-    this.library.add(`${userId}:${seriesId}`);
-    return { userId, seriesId };
+    const key = `${userId}:${seriesId}`;
+    this.library.add(key);
+    if (!this.statuses.has(key)) this.statuses.set(key, status);
+    const current = this.statuses.get(key)!;
+    return {
+      status: current,
+      notifyNewChapters:
+        this.notificationPreferences.get(key) ?? current === "READING",
+    };
+  }
+
+  async updateLibraryStatus(
+    userId: string,
+    seriesId: string,
+    status: LibraryStatus,
+  ) {
+    await Promise.resolve();
+    const key = `${userId}:${seriesId}`;
+    if (!this.library.has(key)) return null;
+    this.statuses.set(key, status);
+    this.notificationPreferences.set(key, status === "READING");
+    return { status, notifyNewChapters: status === "READING" };
   }
 
   async removeFromLibrary(userId: string, seriesId: string) {
     await Promise.resolve();
     return this.library.delete(`${userId}:${seriesId}`);
+  }
+
+  async setNewChapterNotifications(
+    userId: string,
+    seriesId: string,
+    enabled: boolean,
+  ) {
+    await Promise.resolve();
+    const key = `${userId}:${seriesId}`;
+    if (!this.library.has(key)) return null;
+    this.notificationPreferences.set(key, enabled);
+    return { notifyNewChapters: enabled };
   }
 
   async setChapterRead(userId: string, chapterId: string, read: boolean) {
@@ -60,12 +151,22 @@ class MemoryTrackingPersistence implements TrackingPersistence {
     if (!chapter) return null;
     const key = `${userId}:${chapterId}`;
     if (read) {
-      this.library.add(`${userId}:${chapter.seriesId}`);
+      const libraryKey = `${userId}:${chapter.seriesId}`;
+      this.library.add(libraryKey);
+      if (
+        !this.statuses.has(libraryKey) ||
+        this.statuses.get(libraryKey) === "PLANNED"
+      ) {
+        this.statuses.set(libraryKey, "READING");
+      }
       if (!this.progress.has(key)) this.progress.set(key, new Date());
     } else {
       this.progress.delete(key);
     }
-    return chapter.seriesId;
+    return {
+      seriesId: chapter.seriesId,
+      status: this.statuses.get(`${userId}:${chapter.seriesId}`) ?? null,
+    };
   }
 
   async readThrough(userId: string, seriesId: string, chapterId: string) {
@@ -73,12 +174,22 @@ class MemoryTrackingPersistence implements TrackingPersistence {
     if (seriesId !== SERIES_ID) return null;
     const index = chapterIds.findIndex((chapter) => chapter.id === chapterId);
     if (index < 0) return null;
-    this.library.add(`${userId}:${seriesId}`);
+    const libraryKey = `${userId}:${seriesId}`;
+    this.library.add(libraryKey);
+    if (
+      !this.statuses.has(libraryKey) ||
+      this.statuses.get(libraryKey) === "PLANNED"
+    ) {
+      this.statuses.set(libraryKey, "READING");
+    }
     chapterIds.slice(0, index + 1).forEach((chapter) => {
       const key = `${userId}:${chapter.id}`;
       if (!this.progress.has(key)) this.progress.set(key, new Date());
     });
-    return { markedThrough: index + 1 };
+    return {
+      markedThrough: index + 1,
+      status: this.statuses.get(libraryKey) ?? null,
+    };
   }
 
   async getProgress(
@@ -114,9 +225,56 @@ describe("TrackingService", () => {
   });
 
   it("adds a series idempotently with the connected user identity", async () => {
-    await service.addToLibrary(USER_A, SERIES_ID);
+    await expect(service.addToLibrary(USER_A, SERIES_ID)).resolves.toEqual({
+      data: {
+        seriesId: SERIES_ID,
+        inLibrary: true,
+        status: "PLANNED",
+        notifyNewChapters: false,
+      },
+    });
     await service.addToLibrary(USER_A, SERIES_ID);
     expect(persistence.library).toEqual(new Set([`${USER_A}:${SERIES_ID}`]));
+  });
+
+  it.each([
+    ["PLANNED", "READING"],
+    ["READING", "PAUSED"],
+    ["PAUSED", "READING"],
+    ["READING", "COMPLETED"],
+    ["COMPLETED", "DROPPED"],
+  ] as const)(
+    "changes status %s → %s and applies its notification default",
+    async (from, to) => {
+      await service.addToLibrary(USER_A, SERIES_ID, from);
+      await expect(
+        service.updateLibraryStatus(USER_A, SERIES_ID, to),
+      ).resolves.toMatchObject({
+        data: {
+          status: to,
+          notifyNewChapters: to === "READING",
+        },
+      });
+    },
+  );
+
+  it("promotes Planned on the first read but preserves Paused", async () => {
+    await service.addToLibrary(USER_A, SERIES_ID);
+    await expect(
+      service.setChapterRead(USER_A, chapterIds[0]!.id, true),
+    ).resolves.toMatchObject({ data: { libraryStatus: "READING" } });
+
+    await service.updateLibraryStatus(USER_A, SERIES_ID, "PAUSED");
+    await expect(
+      service.setChapterRead(USER_A, chapterIds[1]!.id, true),
+    ).resolves.toMatchObject({ data: { libraryStatus: "PAUSED" } });
+  });
+
+  it("keeps chapter progress intact across status changes", async () => {
+    await service.setChapterRead(USER_A, chapterIds[0]!.id, true);
+    await service.updateLibraryStatus(USER_A, SERIES_ID, "PAUSED");
+    await service.updateLibraryStatus(USER_A, SERIES_ID, "DROPPED");
+    expect((await persistence.getProgress(USER_A, SERIES_ID)).read).toBe(1);
   });
 
   it("removes a library entry without deleting chapter progress", async () => {
@@ -124,6 +282,18 @@ describe("TrackingService", () => {
     await service.removeFromLibrary(USER_A, SERIES_ID);
     expect(persistence.library.has(`${USER_A}:${SERIES_ID}`)).toBe(false);
     expect((await persistence.getProgress(USER_A, SERIES_ID)).read).toBe(1);
+  });
+
+  it("updates new chapter notifications only for an existing library entry", async () => {
+    await expect(
+      service.setNewChapterNotifications(USER_A, SERIES_ID, false),
+    ).rejects.toMatchObject({ status: 404 });
+    await service.addToLibrary(USER_A, SERIES_ID);
+    await expect(
+      service.setNewChapterNotifications(USER_A, SERIES_ID, false),
+    ).resolves.toEqual({
+      data: { seriesId: SERIES_ID, notifyNewChapters: false },
+    });
   });
 
   it("marks read/unread idempotently and preserves the first read_at", async () => {
@@ -167,7 +337,9 @@ describe("TrackingService", () => {
     await service.setChapterRead(USER_A, chapterIds[0]!.id, true);
     await service.addToLibrary(USER_B, SERIES_ID);
     const userB = await service.getLibrary(USER_B);
-    expect(userB.data[0]?.progress.read).toBe(0);
-    expect((await service.getLibrary(USER_A)).data[0]?.progress.read).toBe(1);
+    expect(userB.data.items[0]?.progress.read).toBe(0);
+    expect(
+      (await service.getLibrary(USER_A)).data.items[0]?.progress.read,
+    ).toBe(1);
   });
 });

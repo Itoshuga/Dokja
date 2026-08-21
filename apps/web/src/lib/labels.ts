@@ -17,5 +17,15 @@ const statusLabels: Record<string, string> = {
   UNKNOWN: "Statut inconnu",
 };
 
+const libraryStatusLabels: Record<string, string> = {
+  READING: "En cours",
+  PLANNED: "À lire",
+  PAUSED: "En pause",
+  COMPLETED: "Terminée",
+  DROPPED: "Abandonnée",
+};
+
 export const typeLabel = (value: string) => typeLabels[value] ?? value;
 export const statusLabel = (value: string) => statusLabels[value] ?? value;
+export const libraryStatusLabel = (value: string) =>
+  libraryStatusLabels[value] ?? value;

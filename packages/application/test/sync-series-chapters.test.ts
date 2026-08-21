@@ -35,6 +35,7 @@ class MemoryPersistence implements ChapterSyncPersistence {
   private readonly chapterKeys = new Set<string>();
   private readonly releaseKeys = new Set<string>();
   metadata: SuccessfulSyncMetadata | null = null;
+  private hasSynced = false;
 
   loadSeriesSource(_seriesId: string, provider: Provider) {
     return Promise.resolve({
@@ -52,11 +53,18 @@ class MemoryPersistence implements ChapterSyncPersistence {
     metadata: SuccessfulSyncMetadata,
   ): Promise<ChapterSyncPersistenceResult> {
     this.metadata = metadata;
+    const syncMode = this.hasSynced
+      ? ("INCREMENTAL_SYNC" as const)
+      : ("INITIAL_BACKFILL" as const);
+    const createdChapterIds: string[] = [];
     const result = {
       chaptersCreated: 0,
       chaptersExisting: 0,
+      createdChapterIds,
+      discoveryEventId: null as string | null,
       releasesCreated: 0,
       releasesExisting: 0,
+      syncMode,
     };
     for (const resolved of chapters) {
       const chapterKey = resolved.chapter.numberLabel;
@@ -64,6 +72,7 @@ class MemoryPersistence implements ChapterSyncPersistence {
       else {
         this.chapterKeys.add(chapterKey);
         result.chaptersCreated += 1;
+        createdChapterIds.push(`chapter-${chapterKey}`);
       }
       for (const candidate of resolved.releases) {
         if (this.releaseKeys.has(candidate.externalId))
@@ -74,6 +83,10 @@ class MemoryPersistence implements ChapterSyncPersistence {
         }
       }
     }
+    if (syncMode === "INCREMENTAL_SYNC" && createdChapterIds.length > 0) {
+      result.discoveryEventId = "00000000-0000-4000-8000-000000000099";
+    }
+    this.hasSynced = true;
     return result;
   }
 }
@@ -113,9 +126,15 @@ test("the shared service detects chapter 22 once and schedules the HOT refresh",
   const repeated = await service.execute(seriesId);
 
   assert.equal(first.chaptersCreated, 21);
+  assert.equal(first.syncMode, "INITIAL_BACKFILL");
+  assert.equal(first.discoveryEventId, null);
   assert.equal(second.chaptersCreated, 1);
+  assert.equal(second.syncMode, "INCREMENTAL_SYNC");
+  assert.equal(second.discoveryEventId !== null, true);
+  assert.deepEqual(second.createdChapterIds, ["chapter-22"]);
   assert.equal(second.releasesCreated, 1);
   assert.equal(repeated.chaptersCreated, 0);
+  assert.equal(repeated.discoveryEventId, null);
   assert.equal(repeated.chaptersExisting, 22);
   assert.equal(second.syncTier, "HOT");
   assert.equal(second.nextSyncAt.toISOString(), "2026-08-20T12:15:00.000Z");

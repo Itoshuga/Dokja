@@ -35,6 +35,13 @@ export {
   refreshSeriesJobSchema,
   SeriesRefreshRequestService,
 } from "./scheduling/refresh-series.js";
+export { CreateNewChapterNotificationsService } from "./notifications/create-new-chapter-notifications.service.js";
+export type { NewChapterNotificationFanOutResult } from "./notifications/create-new-chapter-notifications.service.js";
+export type {
+  NewChapterNotificationEvent,
+  NotificationFanOutBatchResult,
+  NotificationFanOutPersistence,
+} from "./notifications/contracts.js";
 export type {
   RefreshEnqueueResult,
   RefreshSeriesJob,

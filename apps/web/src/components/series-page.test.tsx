@@ -5,8 +5,10 @@ import { SeriesPage } from "@/components/series-page";
 
 const mocks = vi.hoisted(() => ({
   libraryMutate: vi.fn(),
+  statusMutate: vi.fn(),
   chapterMutate: vi.fn(),
   bulkMutate: vi.fn(),
+  preferenceMutate: vi.fn(),
   routerPush: vi.fn(),
   useMutation: vi.fn(),
 }));
@@ -48,6 +50,8 @@ vi.mock("@tanstack/react-query", () => ({
               alternativeTitles: [],
             },
             inLibrary: false,
+            libraryStatus: null,
+            notifyNewChapters: null,
             progress: { read: 0, total: 1, percentage: 0, nextChapter: null },
             chapters: [
               {
@@ -73,12 +77,19 @@ describe("SeriesPage interactions", () => {
   beforeEach(() => {
     mocks.libraryMutate.mockReset();
     mocks.chapterMutate.mockReset();
+    mocks.statusMutate.mockReset();
     mocks.bulkMutate.mockReset();
+    mocks.preferenceMutate.mockReset();
     mocks.useMutation
       .mockReset()
       .mockReturnValueOnce({ mutate: mocks.libraryMutate, isPending: false })
+      .mockReturnValueOnce({ mutate: mocks.statusMutate, isPending: false })
       .mockReturnValueOnce({ mutate: mocks.chapterMutate, isPending: false })
-      .mockReturnValueOnce({ mutate: mocks.bulkMutate, isPending: false });
+      .mockReturnValueOnce({ mutate: mocks.bulkMutate, isPending: false })
+      .mockReturnValueOnce({
+        mutate: mocks.preferenceMutate,
+        isPending: false,
+      });
   });
 
   it("exposes add-to-library and chapter toggle as large explicit actions", () => {

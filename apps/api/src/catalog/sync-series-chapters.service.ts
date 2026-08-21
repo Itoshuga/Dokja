@@ -26,7 +26,9 @@ export class SyncSeriesChaptersService {
       this.logger.log(
         `operation=sync-series-chapters seriesId=${seriesId} provider=${providerKey} success received=${result.receivedReleases} resolved=${result.resolvedReleases} unresolved=${result.unresolvedReleases} chaptersCreated=${result.chaptersCreated} releasesCreated=${result.releasesCreated}`,
       );
-      return { data: result };
+      const { discoveryEventId, ...response } = result;
+      void discoveryEventId;
+      return { data: response };
     } catch (error) {
       rethrowCatalogError(
         error,

@@ -126,11 +126,21 @@ export function createRefreshSeriesProcessor({
         releasesCreated: result.releasesCreated,
         durationMs,
       });
-      if (result.chaptersCreated > 0) {
+      if (result.discoveryEventId) {
         logger.info({
-          event: "series-chapters-updated",
+          event: "chapter-discovered",
+          eventId: result.discoveryEventId,
           seriesId,
           newChapters: result.chaptersCreated,
+        });
+      } else if (
+        result.syncMode === "INITIAL_BACKFILL" &&
+        result.chaptersCreated > 0
+      ) {
+        logger.info({
+          event: "initial-chapter-backfill",
+          seriesId,
+          chapters: result.chaptersCreated,
         });
       }
       return result;

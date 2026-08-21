@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Provider, ResolvedChapter } from "@dokja/domain";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -8,6 +9,7 @@ import {
   series,
   seriesSources,
 } from "../schema/catalog.js";
+import { outboxEvents } from "../schema/notifications.js";
 
 export type SeriesSourceLookup = Readonly<{
   seriesId: string;
@@ -17,8 +19,11 @@ export type SeriesSourceLookup = Readonly<{
 export type ChapterSyncPersistenceResult = Readonly<{
   chaptersCreated: number;
   chaptersExisting: number;
+  createdChapterIds: readonly string[];
+  discoveryEventId: string | null;
   releasesCreated: number;
   releasesExisting: number;
+  syncMode: "INITIAL_BACKFILL" | "INCREMENTAL_SYNC";
 }>;
 
 export type SuccessfulChapterSyncMetadata = Readonly<{
@@ -71,8 +76,26 @@ export class ChapterRepository {
   ): Promise<ChapterSyncPersistenceResult> {
     const { nextSyncAt, syncedAt } = metadata;
     return this.db.transaction(async (transaction) => {
+      const [source] = await transaction
+        .select({ lastSyncedAt: seriesSources.lastSyncedAt })
+        .from(seriesSources)
+        .where(
+          and(
+            eq(seriesSources.seriesId, seriesId),
+            eq(seriesSources.provider, provider),
+          ),
+        )
+        .for("update");
+      if (!source) {
+        throw new Error("La source de synchronisation n'existe plus.");
+      }
+
+      const syncMode = source.lastSyncedAt
+        ? ("INCREMENTAL_SYNC" as const)
+        : ("INITIAL_BACKFILL" as const);
       let chaptersCreated = 0;
       let chaptersExisting = 0;
+      const createdChapterIds: string[] = [];
       let releasesCreated = 0;
       let releasesExisting = 0;
 
@@ -100,6 +123,7 @@ export class ChapterRepository {
         let chapter = insertedChapter;
         if (chapter) {
           chaptersCreated += 1;
+          createdChapterIds.push(chapter.id);
         } else {
           chaptersExisting += 1;
           [chapter] = await transaction
@@ -147,6 +171,35 @@ export class ChapterRepository {
         }
       }
 
+      let discoveryEventId: string | null = null;
+      if (syncMode === "INCREMENTAL_SYNC" && createdChapterIds.length > 0) {
+        const identity = createHash("sha256")
+          .update([...createdChapterIds].sort().join(":"))
+          .digest("hex");
+        const idempotencyKey = `chapter-discovered:${seriesId}:${identity}`;
+        const [event] = await transaction
+          .insert(outboxEvents)
+          .values({
+            aggregateId: seriesId,
+            idempotencyKey,
+            payload: { chapterIds: createdChapterIds },
+            type: "CHAPTERS_DISCOVERED",
+          })
+          .onConflictDoNothing({ target: outboxEvents.idempotencyKey })
+          .returning({ id: outboxEvents.id });
+
+        if (event) {
+          discoveryEventId = event.id;
+        } else {
+          const [existingEvent] = await transaction
+            .select({ id: outboxEvents.id })
+            .from(outboxEvents)
+            .where(eq(outboxEvents.idempotencyKey, idempotencyKey))
+            .limit(1);
+          discoveryEventId = existingEvent?.id ?? null;
+        }
+      }
+
       await transaction
         .update(seriesSources)
         .set({
@@ -168,8 +221,11 @@ export class ChapterRepository {
       return {
         chaptersCreated,
         chaptersExisting,
+        createdChapterIds,
+        discoveryEventId,
         releasesCreated,
         releasesExisting,
+        syncMode,
       };
     });
   }

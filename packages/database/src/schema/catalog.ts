@@ -197,6 +197,7 @@ export const chapters = pgTable(
       table.variant,
     ),
     index("chapters_series_number_idx").on(table.seriesId, table.number),
+    index("chapters_series_created_at_idx").on(table.seriesId, table.createdAt),
     check("chapters_number_non_negative", sql`${table.number} >= 0`),
     check(
       "chapters_number_label_format",

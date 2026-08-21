@@ -10,8 +10,23 @@ export type { SyncFailureMetadata } from "./repositories/sync-schedule.repositor
 export { SeriesRepository } from "./repositories/series.repository.js";
 export type { SeriesImportResult } from "./repositories/series.repository.js";
 export { TrackingRepository } from "./repositories/tracking.repository.js";
+export { NotificationRepository } from "./repositories/notification.repository.js";
+export type {
+  NotificationListRecord,
+  NotificationPage,
+} from "./repositories/notification.repository.js";
+export { OutboxRepository } from "./repositories/outbox.repository.js";
+export { PushRepository } from "./repositories/push.repository.js";
+export type {
+  PushDeliveryNotification,
+  PushSubscriptionInput,
+  SavePushSubscriptionResult,
+} from "./repositories/push.repository.js";
 export type {
   LibraryItemRecord,
+  LibraryListOptions,
+  LibraryPageRecord,
+  LibrarySort,
   ProgressSnapshot,
   SeriesDetailRecord,
   TrackingChapter,
@@ -20,3 +35,5 @@ export { schema } from "./schema/index.js";
 export * from "./schema/catalog.js";
 export * from "./schema/enums.js";
 export * from "./schema/user-data.js";
+export * from "./schema/notifications.js";
+export * from "./schema/push.js";

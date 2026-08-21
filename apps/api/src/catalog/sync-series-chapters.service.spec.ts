@@ -46,6 +46,7 @@ class MemoryChapterSyncPersistence implements ChapterSyncPersistence {
   private chapterKeys = new Set<string>();
   private releaseKeys = new Set<string>();
   private lock: Promise<void> = Promise.resolve();
+  private hasSynced = false;
 
   async loadSeriesSource(_seriesId: string, provider: Provider) {
     await Promise.resolve();
@@ -67,11 +68,18 @@ class MemoryChapterSyncPersistence implements ChapterSyncPersistence {
     chapters: readonly ResolvedChapter[],
   ): Promise<ChapterSyncPersistenceResult> {
     const run = async () => {
+      const syncMode = this.hasSynced
+        ? ("INCREMENTAL_SYNC" as const)
+        : ("INITIAL_BACKFILL" as const);
+      const createdChapterIds: string[] = [];
       const result = {
         chaptersCreated: 0,
         chaptersExisting: 0,
+        createdChapterIds,
+        discoveryEventId: null as string | null,
         releasesCreated: 0,
         releasesExisting: 0,
+        syncMode,
       };
 
       for (const resolved of chapters) {
@@ -80,6 +88,7 @@ class MemoryChapterSyncPersistence implements ChapterSyncPersistence {
         else {
           this.chapterKeys.add(chapterKey);
           result.chaptersCreated += 1;
+          createdChapterIds.push(`chapter-${resolved.chapter.numberLabel}`);
         }
 
         for (const candidate of resolved.releases) {
@@ -91,6 +100,11 @@ class MemoryChapterSyncPersistence implements ChapterSyncPersistence {
           }
         }
       }
+
+      if (syncMode === "INCREMENTAL_SYNC" && createdChapterIds.length > 0) {
+        result.discoveryEventId = "00000000-0000-4000-8000-000000000099";
+      }
+      this.hasSynced = true;
 
       return result;
     };

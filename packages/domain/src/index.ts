@@ -1,4 +1,5 @@
 export {
+  defaultNewChapterNotifications,
   LIBRARY_STATUSES,
   PROVIDERS,
   SERIES_STATUSES,

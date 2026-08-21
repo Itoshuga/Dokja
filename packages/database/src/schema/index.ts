@@ -12,6 +12,10 @@ import {
   seriesTitleTypeEnum,
   seriesTypeEnum,
   syncStatusEnum,
+  notificationTypeEnum,
+  notificationDeliveryChannelEnum,
+  notificationDeliveryStatusEnum,
+  outboxEventTypeEnum,
 } from "./enums.js";
 import {
   chapterProgressRelations,
@@ -23,6 +27,12 @@ import {
   seriesTitlesRelations,
 } from "./relations.js";
 import { chapterProgress, libraryEntries } from "./user-data.js";
+import {
+  notificationChapters,
+  notifications,
+  outboxEvents,
+} from "./notifications.js";
+import { notificationDeliveries, pushSubscriptions } from "./push.js";
 
 export {
   chapterProgress,
@@ -31,6 +41,15 @@ export {
   chaptersRelations,
   libraryEntries,
   libraryEntriesRelations,
+  notificationChapters,
+  notificationDeliveries,
+  notificationDeliveryChannelEnum,
+  notificationDeliveryStatusEnum,
+  notifications,
+  notificationTypeEnum,
+  outboxEventTypeEnum,
+  outboxEvents,
+  pushSubscriptions,
   libraryStatusEnum,
   providerEnum,
   releases,
@@ -56,6 +75,11 @@ export const schema = {
   releasesRelations,
   libraryEntries,
   libraryEntriesRelations,
+  notificationChapters,
+  notificationDeliveries,
+  notifications,
+  outboxEvents,
+  pushSubscriptions,
   series,
   seriesRelations,
   seriesSources,

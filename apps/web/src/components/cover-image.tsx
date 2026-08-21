@@ -8,11 +8,13 @@ export function CoverImage({
   alt,
   className,
   priority = false,
+  sizes = "(max-width: 640px) 30vw, 180px",
 }: {
   src: string | null | undefined;
   alt: string;
   className?: string;
   priority?: boolean;
+  sizes?: string;
 }) {
   return (
     <div className={cn("relative overflow-hidden bg-secondary", className)}>
@@ -22,7 +24,7 @@ export function CoverImage({
           className="object-cover"
           fill
           priority={priority}
-          sizes="(max-width: 640px) 30vw, 180px"
+          sizes={sizes}
           src={src}
         />
       ) : (

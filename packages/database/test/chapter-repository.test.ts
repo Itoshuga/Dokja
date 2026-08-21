@@ -12,19 +12,23 @@ import {
   series,
   seriesSources,
 } from "../src/schema/catalog.js";
+import { outboxEvents } from "../src/schema/notifications.js";
 
 type ChapterRow = typeof chapters.$inferSelect;
 type ReleaseRow = typeof releases.$inferSelect;
 type SeriesRow = typeof series.$inferSelect;
 type SourceRow = typeof seriesSources.$inferSelect;
+type OutboxRow = typeof outboxEvents.$inferSelect;
 
 const seriesId = "00000000-0000-4000-8000-000000000001";
 
 class InMemoryChapterDatabase {
   private chapterRows = new Map<string, ChapterRow>();
   private releaseRows = new Map<string, ReleaseRow>();
+  private outboxRows = new Map<string, OutboxRow>();
   private lock: Promise<void> = Promise.resolve();
   private lastChapterKey = "";
+  private lastOutboxKey = "";
   private readonly seriesRow: SeriesRow;
   private readonly sourceRow: SourceRow;
 
@@ -100,6 +104,28 @@ class InMemoryChapterDatabase {
           };
         }
 
+        if (table === seriesSources) {
+          return {
+            where: () => ({
+              for: async () =>
+                this.sourceExists
+                  ? [{ lastSyncedAt: this.sourceRow.lastSyncedAt }]
+                  : [],
+            }),
+          };
+        }
+
+        if (table === outboxEvents) {
+          return {
+            where: () => ({
+              limit: async () => {
+                const row = this.outboxRows.get(this.lastOutboxKey);
+                return row ? [{ id: row.id }] : [];
+              },
+            }),
+          };
+        }
+
         throw new Error("unknown selected table");
       },
     }),
@@ -109,6 +135,7 @@ class InMemoryChapterDatabase {
         const snapshot = {
           chapters: new Map(this.chapterRows),
           releases: new Map(this.releaseRows),
+          outbox: new Map(this.outboxRows),
           source: { ...this.sourceRow },
         };
 
@@ -117,6 +144,7 @@ class InMemoryChapterDatabase {
         } catch (error) {
           this.chapterRows = snapshot.chapters;
           this.releaseRows = snapshot.releases;
+          this.outboxRows = snapshot.outbox;
           Object.assign(this.sourceRow, snapshot.source);
           throw error;
         }
@@ -135,6 +163,7 @@ class InMemoryChapterDatabase {
     return {
       chapters: this.chapterRows.size,
       releases: this.releaseRows.size,
+      events: this.outboxRows.size,
     };
   }
 
@@ -194,6 +223,28 @@ class InMemoryChapterDatabase {
                     updatedAt: now,
                   } as ReleaseRow;
                   this.releaseRows.set(key, row);
+                  return [{ id: row.id }];
+                },
+              }),
+            };
+          }
+
+          if (table === outboxEvents) {
+            const input = value as typeof outboxEvents.$inferInsert;
+            this.lastOutboxKey = input.idempotencyKey;
+            return {
+              onConflictDoNothing: () => ({
+                returning: async () => {
+                  if (this.outboxRows.has(this.lastOutboxKey)) return [];
+                  const row = {
+                    ...input,
+                    id: randomUUID(),
+                    aggregateId: input.aggregateId ?? null,
+                    createdAt: new Date(),
+                    dispatchedAt: null,
+                    processedAt: null,
+                  } as OutboxRow;
+                  this.outboxRows.set(this.lastOutboxKey, row);
                   return [{ id: row.id }];
                 },
               }),
@@ -303,21 +354,40 @@ test("chapter and release inserts are idempotent and additive", async () => {
   const advanced = await repository.syncResolvedChapters(
     seriesId,
     "MANGA_UPDATES",
-    resolve(22),
+    resolve(24),
+    syncMetadata(syncedAt),
+  );
+  const advancedRetry = await repository.syncResolvedChapters(
+    seriesId,
+    "MANGA_UPDATES",
+    resolve(24),
     syncMetadata(syncedAt),
   );
 
   assert.deepEqual(first, {
     chaptersCreated: 21,
     chaptersExisting: 0,
+    createdChapterIds: first.createdChapterIds,
+    discoveryEventId: null,
     releasesCreated: 21,
     releasesExisting: 0,
+    syncMode: "INITIAL_BACKFILL",
   });
+  assert.equal(first.createdChapterIds.length, 21);
   assert.equal(repeated.chaptersCreated, 0);
   assert.equal(repeated.releasesCreated, 0);
-  assert.equal(advanced.chaptersCreated, 1);
-  assert.equal(advanced.releasesCreated, 1);
-  assert.deepEqual(database.counts(), { chapters: 22, releases: 22 });
+  assert.equal(advanced.chaptersCreated, 3);
+  assert.equal(advanced.releasesCreated, 3);
+  assert.equal(advanced.syncMode, "INCREMENTAL_SYNC");
+  assert.equal(advanced.createdChapterIds.length, 3);
+  assert.ok(advanced.discoveryEventId);
+  assert.equal(advancedRetry.chaptersCreated, 0);
+  assert.equal(advancedRetry.discoveryEventId, null);
+  assert.deepEqual(database.counts(), {
+    chapters: 24,
+    releases: 24,
+    events: 1,
+  });
   assert.equal(database.sourceState().lastSyncedAt, syncedAt);
   assert.equal(database.sourceState().lastSyncStatus, "SUCCESS");
   assert.equal(database.sourceState().lastSyncError, null);
@@ -342,7 +412,7 @@ test("a release failure rolls the whole Chapter plus Release transaction back", 
     ),
     /simulated release insert failure/,
   );
-  assert.deepEqual(database.counts(), { chapters: 0, releases: 0 });
+  assert.deepEqual(database.counts(), { chapters: 0, releases: 0, events: 0 });
 });
 
 test("concurrent syncs converge on one canonical set", async () => {
@@ -368,5 +438,67 @@ test("concurrent syncs converge on one canonical set", async () => {
     results.map(({ chaptersCreated }) => chaptersCreated).sort((a, b) => a - b),
     [0, 22],
   );
-  assert.deepEqual(database.counts(), { chapters: 22, releases: 22 });
+  assert.deepEqual(database.counts(), {
+    chapters: 22,
+    releases: 22,
+    events: 0,
+  });
+});
+
+test("a new Release for an existing Chapter creates no discovery event", async () => {
+  const database = new InMemoryChapterDatabase();
+  const repository = new ChapterRepository(database.db);
+  await repository.syncResolvedChapters(
+    seriesId,
+    "MANGA_UPDATES",
+    resolve(1),
+    syncMetadata(),
+  );
+  const existing = resolve(1)[0]!;
+  const result = await repository.syncResolvedChapters(
+    seriesId,
+    "MANGA_UPDATES",
+    [
+      {
+        ...existing,
+        releases: [release(1), { ...release(1), externalId: "extra" }],
+      },
+    ],
+    syncMetadata(),
+  );
+
+  assert.equal(result.chaptersCreated, 0);
+  assert.equal(result.releasesCreated, 1);
+  assert.equal(result.discoveryEventId, null);
+  assert.deepEqual(database.counts(), { chapters: 1, releases: 2, events: 0 });
+});
+
+test("a metadata correction on an existing Chapter creates no discovery event", async () => {
+  const database = new InMemoryChapterDatabase();
+  const repository = new ChapterRepository(database.db);
+  const [initial] = resolve(1);
+  await repository.syncResolvedChapters(
+    seriesId,
+    "MANGA_UPDATES",
+    [initial!],
+    syncMetadata(),
+  );
+  const result = await repository.syncResolvedChapters(
+    seriesId,
+    "MANGA_UPDATES",
+    [
+      {
+        ...initial!,
+        chapter: {
+          ...initial!.chapter,
+          publishedAt: new Date("2026-08-19T00:00:00.000Z"),
+        },
+      },
+    ],
+    syncMetadata(),
+  );
+
+  assert.equal(result.chaptersCreated, 0);
+  assert.equal(result.discoveryEventId, null);
+  assert.deepEqual(database.counts(), { chapters: 1, releases: 1, events: 0 });
 });

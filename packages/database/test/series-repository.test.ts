@@ -6,6 +6,7 @@ import type { CanonicalSeriesImport } from "@dokja/domain";
 
 import type { Database } from "../src/client.js";
 import { SeriesRepository } from "../src/repositories/series.repository.js";
+import { pageContainingChapter } from "../src/repositories/tracking.repository.js";
 import { series, seriesSources, seriesTitles } from "../src/schema/catalog.js";
 
 type SeriesRow = typeof series.$inferSelect;
@@ -227,4 +228,16 @@ test("a child insert failure rolls back the complete import transaction", async 
     /simulated title insert failure/,
   );
   assert.deepEqual(database.counts(), { series: 0, sources: 0, titles: 0 });
+});
+
+test("a requested chapter opens its canonical page in a 1000 chapter series", () => {
+  const ids = Array.from(
+    { length: 1000 },
+    (_, index) => `chapter-${index + 1}`,
+  );
+
+  assert.equal(pageContainingChapter(ids, "chapter-1", 50, 1), 1);
+  assert.equal(pageContainingChapter(ids, "chapter-501", 50, 1), 11);
+  assert.equal(pageContainingChapter(ids, "chapter-1000", 50, 1), 20);
+  assert.equal(pageContainingChapter(ids, "missing", 50, 3), 3);
 });

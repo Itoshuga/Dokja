@@ -7,6 +7,8 @@ import { CatalogModule } from "./catalog/catalog.module";
 import { AuthModule } from "./auth/auth.module";
 import { HealthController } from "./health/health.controller";
 import { TrackingModule } from "./tracking/tracking.module";
+import { NotificationsModule } from "./notifications/notifications.module";
+import { PushModule } from "./push/push.module";
 
 @Module({
   imports: [
@@ -19,6 +21,8 @@ import { TrackingModule } from "./tracking/tracking.module";
     AuthModule,
     CatalogModule,
     TrackingModule,
+    NotificationsModule,
+    PushModule,
   ],
   controllers: [HealthController],
 })

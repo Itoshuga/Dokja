@@ -7,6 +7,11 @@ import {
   createRefreshJobOptions,
   refreshDeduplicationId,
 } from "../src/catalog-sync/queue.js";
+import {
+  BullMqNotificationQueue,
+  notificationJobOptions,
+} from "../src/notifications/queue.js";
+import { pushDeliveryJobOptions } from "../src/push/queue.js";
 
 const seriesId = "00000000-0000-4000-8000-000000000001";
 
@@ -31,6 +36,7 @@ test("the adapter reports atomically deduplicated additions", async () => {
   let winningJobId: string | undefined;
   const calls: unknown[] = [];
   const queue = {
+    getJob: () => Promise.resolve(undefined),
     add: (_name: string, _data: unknown, options: { jobId?: string }) => {
       calls.push(options);
       winningJobId ??= options.jobId;
@@ -62,4 +68,46 @@ test("the adapter reports atomically deduplicated additions", async () => {
         refreshDeduplicationId(seriesId),
     ),
   );
+});
+
+test("a terminally failed notification job is retried while its outbox event remains pending", async () => {
+  let retries = 0;
+  const eventId = "00000000-0000-4000-8000-000000000099";
+  const queue = {
+    add: () => Promise.reject(new Error("should not add a duplicate job")),
+    getJob: () =>
+      Promise.resolve({
+        id: `new-chapters-${eventId}`,
+        getState: () => Promise.resolve("failed"),
+        retry: () => {
+          retries += 1;
+          return Promise.resolve();
+        },
+      }),
+  };
+  const adapter = new BullMqNotificationQueue(queue as never, workerEnv);
+
+  assert.equal(await adapter.enqueue(eventId), `new-chapters-${eventId}`);
+  assert.equal(retries, 1);
+});
+
+test("notification jobs use a stable event id for outbox redispatch", () => {
+  const eventId = "00000000-0000-4000-8000-000000000099";
+  const options = notificationJobOptions(eventId, workerEnv);
+  assert.equal(options.jobId, `new-chapters-${eventId}`);
+  assert.equal(options.attempts, workerEnv.NOTIFICATION_MAX_ATTEMPTS);
+  assert.deepEqual(options.backoff, {
+    type: "exponential",
+    delay: workerEnv.NOTIFICATION_BACKOFF_BASE_MS,
+  });
+});
+
+test("web push delivery jobs use stable ids and exponential retry", () => {
+  const options = pushDeliveryJobOptions(seriesId, workerEnv);
+  assert.equal(options.jobId, `deliver-web-push-${seriesId}`);
+  assert.equal(options.attempts, workerEnv.WEB_PUSH_MAX_ATTEMPTS);
+  assert.deepEqual(options.backoff, {
+    type: "exponential",
+    delay: workerEnv.WEB_PUSH_BACKOFF_BASE_MS,
+  });
 });

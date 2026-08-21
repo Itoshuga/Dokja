@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   pgPolicy,
   pgTable,
@@ -41,7 +42,8 @@ export const libraryEntries = pgTable(
     seriesId: uuid("series_id")
       .notNull()
       .references(() => series.id, { onDelete: "restrict" }),
-    status: libraryStatusEnum("status").default("READING").notNull(),
+    status: libraryStatusEnum("status").default("PLANNED").notNull(),
+    notifyNewChapters: boolean("notify_new_chapters").default(false).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -51,6 +53,11 @@ export const libraryEntries = pgTable(
       table.seriesId,
     ),
     index("library_entries_series_id_idx").on(table.seriesId),
+    index("library_entries_user_status_updated_idx").on(
+      table.userId,
+      table.status,
+      table.updatedAt,
+    ),
     pgPolicy("library_entries_select_own", {
       for: "select",
       to: authenticatedRole,

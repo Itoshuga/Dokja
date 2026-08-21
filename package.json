@@ -21,6 +21,7 @@
     "db:generate": "pnpm --filter @dokja/database db:generate",
     "db:migrate": "pnpm --filter @dokja/database db:migrate",
     "db:studio": "pnpm --filter @dokja/database db:studio",
+    "web-push:generate-keys": "pnpm --filter @dokja/worker exec web-push generate-vapid-keys",
     "redis:up": "docker compose up -d redis",
     "redis:down": "docker compose down"
   },

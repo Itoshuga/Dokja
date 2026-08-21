@@ -7,6 +7,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -23,14 +24,20 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
   addLibraryBodySchema,
   chapterProgressBodySchema,
+  libraryQuerySchema,
   readThroughBodySchema,
+  notificationPreferenceBodySchema,
   seriesDetailQuerySchema,
+  updateLibraryBodySchema,
 } from "./tracking.schemas";
 import type {
   AddLibraryBody,
   ChapterProgressBody,
+  LibraryQuery,
   ReadThroughBody,
+  NotificationPreferenceBody,
   SeriesDetailQuery,
+  UpdateLibraryBody,
 } from "./tracking.schemas";
 import { TrackingService } from "./tracking.service";
 
@@ -53,6 +60,7 @@ export class SeriesTrackingController {
       user?.id ?? null,
       query.page,
       query.limit,
+      query.chapter ?? null,
     );
   }
 
@@ -76,8 +84,11 @@ export class LibraryController {
   ) {}
 
   @Get()
-  getLibrary(@CurrentUser() user: AuthenticatedUser) {
-    return this.tracking.getLibrary(user.id);
+  getLibrary(
+    @Query(new ZodValidationPipe(libraryQuerySchema)) query: LibraryQuery,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.tracking.getLibrary(user.id, query);
   }
 
   @Post()
@@ -86,7 +97,17 @@ export class LibraryController {
     @Body(new ZodValidationPipe(addLibraryBodySchema)) body: AddLibraryBody,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.tracking.addToLibrary(user.id, body.seriesId);
+    return this.tracking.addToLibrary(user.id, body.seriesId, body.status);
+  }
+
+  @Patch(":seriesId")
+  update(
+    @Param("seriesId", new ParseUUIDPipe({ version: "4" })) seriesId: string,
+    @Body(new ZodValidationPipe(updateLibraryBodySchema))
+    body: UpdateLibraryBody,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.tracking.updateLibraryStatus(user.id, seriesId, body.status);
   }
 
   @Delete(":seriesId")
@@ -96,6 +117,20 @@ export class LibraryController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.tracking.removeFromLibrary(user.id, seriesId);
+  }
+
+  @Patch(":seriesId/notifications")
+  setNotifications(
+    @Param("seriesId", new ParseUUIDPipe({ version: "4" })) seriesId: string,
+    @Body(new ZodValidationPipe(notificationPreferenceBodySchema))
+    body: NotificationPreferenceBody,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.tracking.setNewChapterNotifications(
+      user.id,
+      seriesId,
+      body.enabled,
+    );
   }
 }
 
