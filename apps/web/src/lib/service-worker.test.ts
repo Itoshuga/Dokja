@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 type WorkerEvent = {
   data?: { json(): unknown };
-  notification?: { close(): void; data?: { url?: string } };
+  notification?: {
+    close(): void;
+    data?: { notificationId?: string; url?: string };
+  };
   waitUntil(promise: Promise<unknown>): void;
 };
 
@@ -25,10 +28,8 @@ function serviceWorkerHarness() {
       matchAll: vi.fn(() => Promise.resolve([client])),
       openWindow,
     },
-    addEventListener: (
-      name: string,
-      listener: (event: WorkerEvent) => void,
-    ) => listeners.set(name, listener),
+    addEventListener: (name: string, listener: (event: WorkerEvent) => void) =>
+      listeners.set(name, listener),
   };
   const source = readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8");
   runInNewContext(source, { self, URL });
@@ -72,7 +73,10 @@ describe("deployed service worker", () => {
     harness.listeners.get("notificationclick")?.({
       notification: {
         close,
-        data: { url: "/series/solo-leveling?chapter=chapter-id" },
+        data: {
+          notificationId: "00000000-0000-4000-8000-000000000099",
+          url: "/series/solo-leveling?chapter=chapter-id",
+        },
       },
       waitUntil: (promise) => {
         pending = promise;
@@ -82,7 +86,7 @@ describe("deployed service worker", () => {
 
     expect(close).toHaveBeenCalled();
     expect(harness.client.navigate).toHaveBeenCalledWith(
-      "https://dokja.example/series/solo-leveling?chapter=chapter-id",
+      "https://dokja.example/series/solo-leveling?chapter=chapter-id&notification=00000000-0000-4000-8000-000000000099",
     );
     expect(harness.client.focus).toHaveBeenCalled();
     expect(harness.openWindow).not.toHaveBeenCalled();

@@ -24,6 +24,8 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
   addLibraryBodySchema,
   chapterProgressBodySchema,
+  chapterPickerQuerySchema,
+  initialProgressBodySchema,
   libraryQuerySchema,
   readThroughBodySchema,
   notificationPreferenceBodySchema,
@@ -33,6 +35,8 @@ import {
 import type {
   AddLibraryBody,
   ChapterProgressBody,
+  ChapterPickerQuery,
+  InitialProgressBody,
   LibraryQuery,
   ReadThroughBody,
   NotificationPreferenceBody,
@@ -46,6 +50,16 @@ export class SeriesTrackingController {
   constructor(
     @Inject(TrackingService) private readonly tracking: TrackingService,
   ) {}
+
+  @Get(":seriesId/chapters")
+  @UseGuards(AuthenticatedGuard)
+  searchChapters(
+    @Param("seriesId", new ParseUUIDPipe({ version: "4" })) seriesId: string,
+    @Query(new ZodValidationPipe(chapterPickerQuerySchema))
+    query: ChapterPickerQuery,
+  ) {
+    return this.tracking.searchChapters(seriesId, query);
+  }
 
   @Get(":slug")
   @UseGuards(OptionalAuthenticatedGuard)
@@ -73,6 +87,17 @@ export class SeriesTrackingController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.tracking.readThrough(user.id, seriesId, body.chapterId);
+  }
+
+  @Put(":seriesId/progress/initial")
+  @UseGuards(AuthenticatedGuard)
+  setInitialProgress(
+    @Param("seriesId", new ParseUUIDPipe({ version: "4" })) seriesId: string,
+    @Body(new ZodValidationPipe(initialProgressBodySchema))
+    body: InitialProgressBody,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.tracking.setInitialProgress(user.id, seriesId, body);
   }
 }
 

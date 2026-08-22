@@ -3,6 +3,7 @@
 import { BellRing, Download, Share2, Smartphone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { useInstallPrompt } from "@/components/install-prompt-provider";
 import { Button } from "@/components/ui/button";
 import {
   getPushConfig,
@@ -17,46 +18,22 @@ import {
   urlBase64ToUint8Array,
 } from "@/lib/push";
 
-type BeforeInstallPromptEvent = Event & {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
-
 type LocalPermission = NotificationPermission | "unsupported";
 
-function isAppleMobileDevice() {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
-
-function isStandaloneDisplay() {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
-  );
-}
-
 export function PushNotificationSettings() {
-  const [permission, setPermission] =
-    useState<LocalPermission>("unsupported");
-  const [subscription, setSubscription] =
-    useState<PushSubscription | null>(null);
+  const { install, installPrompt, isIOS, isStandalone } = useInstallPrompt();
+  const [permission, setPermission] = useState<LocalPermission>("unsupported");
+  const [subscription, setSubscription] = useState<PushSubscription | null>(
+    null,
+  );
   const [registered, setRegistered] = useState(false);
   const [serverAvailable, setServerAvailable] = useState(true);
-  const [isIOS, setIsIOS] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
-  const [installPrompt, setInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refreshLocalState = useCallback(async () => {
     const supported = isWebPushSupported();
     setPermission(supported ? Notification.permission : "unsupported");
-    setIsIOS(isAppleMobileDevice());
-    setIsStandalone(isStandaloneDisplay());
     if (!supported) {
       setSubscription(null);
       setRegistered(false);
@@ -106,23 +83,6 @@ export function PushNotificationSettings() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [refreshLocalState]);
-
-  useEffect(() => {
-    const onBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setInstallPrompt(null);
-      setIsStandalone(true);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
 
   async function enable() {
     setPending(true);
@@ -195,13 +155,6 @@ export function PushNotificationSettings() {
     setPending(false);
   }
 
-  async function install() {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
-  }
-
   const enabled =
     permission === "granted" && Boolean(subscription) && registered;
 
@@ -249,7 +202,9 @@ export function PushNotificationSettings() {
                 >
                   Désactiver
                 </Button>
-              ) : permission !== "denied" && serverAvailable ? (
+              ) : permission !== "denied" &&
+                permission !== "unsupported" &&
+                serverAvailable ? (
                 <Button
                   disabled={pending || (isIOS && !isStandalone)}
                   onClick={() => void enable()}
@@ -271,7 +226,8 @@ export function PushNotificationSettings() {
             ) : permission === "denied" ? (
               <p className="mt-3 text-sm text-amber-800">
                 Les notifications sont bloquées. Autorisez Dokja dans les
-                réglages du navigateur ou du système, puis revenez sur cette page.
+                réglages du navigateur ou du système, puis revenez sur cette
+                page.
               </p>
             ) : isIOS && !isStandalone ? (
               <p className="mt-3 text-sm leading-6 text-amber-800">
@@ -290,8 +246,8 @@ export function PushNotificationSettings() {
               </p>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                Dokja demandera l’autorisation seulement après votre appui sur le
-                bouton.
+                Dokja demandera l’autorisation seulement après votre appui sur
+                le bouton.
               </p>
             )}
             {error ? (
@@ -327,8 +283,8 @@ export function PushNotificationSettings() {
             ) : isIOS ? (
               <p className="flex max-w-lg items-start gap-2 text-sm leading-6 text-muted-foreground">
                 <Share2 aria-hidden="true" className="mt-1 size-4 shrink-0" />
-                Touchez Partager, puis « Ajouter à l’écran d’accueil » et laissez
-                « Ouvrir comme app » activé lorsqu’il est proposé.
+                Touchez Partager, puis « Ajouter à l’écran d’accueil » et
+                laissez « Ouvrir comme app » activé lorsqu’il est proposé.
               </p>
             ) : null}
           </div>

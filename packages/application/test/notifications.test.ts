@@ -110,3 +110,23 @@ test("a retry after a partial batch failure never duplicates a user notification
   assert.equal(repeated.alreadyProcessed, true);
   assert.equal(persistence.notifications.size, 2);
 });
+
+test("a queued fan-out does not recreate a notification for a deleted follower", async () => {
+  const persistence = new MemoryNotificationPersistence();
+  const deletedIndex = persistence.entries.findIndex(
+    ({ userId }) => userId === "user-reading",
+  );
+  persistence.entries.splice(deletedIndex, 1);
+
+  const result = await new CreateNewChapterNotificationsService(
+    persistence,
+    10,
+  ).execute(eventId);
+
+  assert.equal(result.eligibleUsers, 1);
+  assert.equal(persistence.notifications.has(`user-reading:${eventId}`), false);
+  assert.equal(
+    persistence.notifications.has(`user-paused-override:${eventId}`),
+    true,
+  );
+});

@@ -43,6 +43,34 @@
       "when": 1787323317937,
       "tag": "0005_add_web_push_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1787330176603,
+      "tag": "0006_add_home_read_activity_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1787333342931,
+      "tag": "0007_add_catalog_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1787333819350,
+      "tag": "0008_complete_activity_cursor_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1787353407894,
+      "tag": "0009_add_onboarding_and_reading_history",
+      "breakpoints": true
     }
   ]
 }

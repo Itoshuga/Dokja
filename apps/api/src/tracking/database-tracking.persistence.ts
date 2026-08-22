@@ -97,6 +97,16 @@ export class DatabaseTrackingPersistence
     return this.execute(() => this.ready.getProgress(...args));
   }
 
+  searchChapters(...args: Parameters<TrackingRepository["searchChapters"]>) {
+    return this.execute(() => this.ready.searchChapters(...args));
+  }
+
+  setInitialProgress(
+    ...args: Parameters<TrackingRepository["setInitialProgress"]>
+  ) {
+    return this.execute(() => this.ready.setInitialProgress(...args));
+  }
+
   async onModuleDestroy() {
     await this.connection?.close();
   }

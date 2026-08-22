@@ -8,6 +8,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { createDatabase, type Database } from "../src/client.js";
 import { NotificationRepository } from "../src/repositories/notification.repository.js";
+import { HomeRepository } from "../src/repositories/home.repository.js";
 import { TrackingRepository } from "../src/repositories/tracking.repository.js";
 import { chapters, series } from "../src/schema/catalog.js";
 import { notifications, outboxEvents } from "../src/schema/notifications.js";
@@ -34,6 +35,7 @@ test(
     let elapsedMs = 0;
     let result:
       Awaited<ReturnType<TrackingRepository["listLibrary"]>> | undefined;
+    let home: Awaited<ReturnType<HomeRepository["getDashboard"]>> | undefined;
 
     try {
       await assert.rejects(
@@ -108,6 +110,9 @@ test(
             page: 1,
             perPage: 24,
           });
+          home = await new HomeRepository(
+            transaction as unknown as Database,
+          ).getDashboard(userId);
           elapsedMs = performance.now() - startedAt;
           throw rollback;
         }),
@@ -119,6 +124,13 @@ test(
       assert.equal(result.items.length, 24);
       assert.equal(result.pagination.totalPages, 21);
       assert.equal(result.continueReading.length, 4);
+      assert.ok(home);
+      assert.equal(home.libraryCount, 500);
+      assert.equal(home.continueReading.length, 5);
+      assert.equal(home.planned.length, 4);
+      assert.ok(home.newChapters.length <= 5);
+      assert.ok(home.upToDate.length <= 8);
+      assert.ok(home.recentlyRead.length <= 5);
       assert.ok(elapsedMs < 2_000, `Library query took ${elapsedMs} ms`);
 
       const clean = await connection.db
@@ -174,33 +186,38 @@ test(
             number: "1",
             numberLabel: "1",
           });
+          const eventCreatedAt = new Date(Date.now() + 60_000);
+          const entryCreatedAt = new Date(eventCreatedAt.getTime() - 30_000);
           await transaction.insert(libraryEntries).values([
             {
+              createdAt: entryCreatedAt,
               userId: readingUserId,
               seriesId,
               status: "READING",
               notifyNewChapters: true,
             },
             {
+              createdAt: entryCreatedAt,
               userId: plannedUserId,
               seriesId,
               status: "PLANNED",
               notifyNewChapters: false,
             },
             {
+              createdAt: entryCreatedAt,
               userId: pausedUserId,
               seriesId,
               status: "PAUSED",
               notifyNewChapters: true,
             },
             {
+              createdAt: entryCreatedAt,
               userId: droppedUserId,
               seriesId,
               status: "DROPPED",
               notifyNewChapters: false,
             },
           ]);
-          const eventCreatedAt = new Date(Date.now() + 1_000);
           await transaction.insert(pushSubscriptions).values([
             {
               id: readingDesktopSubscriptionId,

@@ -73,10 +73,14 @@ describe("PushService", () => {
   });
 
   it("creates and updates the same browser subscription idempotently", async () => {
-    await expect(service.subscribe(USER_A, subscription)).resolves.toMatchObject({
+    await expect(
+      service.subscribe(USER_A, subscription),
+    ).resolves.toMatchObject({
       data: { created: true, subscribed: true },
     });
-    await expect(service.subscribe(USER_A, subscription)).resolves.toMatchObject({
+    await expect(
+      service.subscribe(USER_A, subscription),
+    ).resolves.toMatchObject({
       data: { created: false, subscribed: true },
     });
     await expect(service.status(USER_A, ENDPOINT)).resolves.toEqual({
@@ -86,9 +90,11 @@ describe("PushService", () => {
 
   it("never transfers an endpoint to another authenticated user", async () => {
     await service.subscribe(USER_A, subscription);
-    await expect(service.subscribe(USER_B, subscription)).rejects.toMatchObject({
-      status: 409,
-    });
+    await expect(service.subscribe(USER_B, subscription)).rejects.toMatchObject(
+      {
+        status: 409,
+      },
+    );
     await expect(service.unsubscribe(USER_B, ENDPOINT)).resolves.toEqual({
       data: { removed: false, subscribed: false },
     });
@@ -105,5 +111,19 @@ describe("PushService", () => {
     await expect(service.unsubscribe(USER_A, ENDPOINT)).resolves.toEqual({
       data: { removed: false, subscribed: false },
     });
+  });
+
+  it("does not accept subscriptions while VAPID is unavailable", async () => {
+    const unavailable = new PushService(
+      new MemoryPushPersistence(),
+      new ConfigService<ApiEnvironment, true>({}),
+    );
+
+    expect(unavailable.configForClient()).toEqual({
+      data: { available: false, publicKey: null },
+    });
+    await expect(
+      unavailable.subscribe(USER_A, subscription),
+    ).rejects.toMatchObject({ status: 503 });
   });
 });

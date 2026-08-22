@@ -19,5 +19,12 @@ export const importSeriesBodySchema = z
   })
   .strict();
 
+export const landingCoversQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(12).max(40).default(38),
+  })
+  .strict();
+
 export type SearchSeriesQuery = z.infer<typeof searchSeriesQuerySchema>;
 export type ImportSeriesBody = z.infer<typeof importSeriesBodySchema>;
+export type LandingCoversQuery = z.infer<typeof landingCoversQuerySchema>;

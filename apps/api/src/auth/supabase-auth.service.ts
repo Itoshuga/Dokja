@@ -10,6 +10,40 @@ import { ConfigService } from "@nestjs/config";
 import type { ApiEnvironment } from "../config/env";
 import type { AuthenticatedUser } from "./auth.types";
 
+type AuthenticationMethodReference = Readonly<{
+  method: string;
+  timestamp: number;
+}>;
+
+function isAuthenticationMethodReference(
+  value: unknown,
+): value is AuthenticationMethodReference {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.method === "string" &&
+    typeof candidate.timestamp === "number" &&
+    Number.isFinite(candidate.timestamp)
+  );
+}
+
+export function latestPasswordAuthenticationAt(claims: unknown): Date | null {
+  if (!claims || typeof claims !== "object") return null;
+  const amr = (claims as Record<string, unknown>).amr;
+  if (!Array.isArray(amr)) return null;
+
+  const latestTimestamp = amr
+    .filter(isAuthenticationMethodReference)
+    .filter(({ method }) => method === "password")
+    .reduce<number | null>(
+      (latest, { timestamp }) =>
+        latest === null || timestamp > latest ? timestamp : latest,
+      null,
+    );
+
+  return latestTimestamp === null ? null : new Date(latestTimestamp * 1_000);
+}
+
 @Injectable()
 export class SupabaseAuthService {
   private readonly client?: SupabaseClient;
@@ -39,9 +73,22 @@ export class SupabaseAuthService {
       });
     }
 
-    const { data, error } = await this.client.auth.getClaims(accessToken);
-    const subject = data?.claims?.sub;
-    if (error || typeof subject !== "string") {
+    const { data: claimsData, error: claimsError } =
+      await this.client.auth.getClaims(accessToken);
+    const subject = claimsData?.claims?.sub;
+    if (claimsError || typeof subject !== "string") {
+      throw new UnauthorizedException({
+        code: "INVALID_SESSION",
+        message: "Votre session a expiré. Reconnectez-vous.",
+      });
+    }
+
+    // getClaims verifies the JWT signature. getUser additionally asks Supabase
+    // Auth whether the user still exists, closing the otherwise-valid JWT window
+    // after a hard account deletion.
+    const { data: userData, error: userError } =
+      await this.client.auth.getUser(accessToken);
+    if (userError || userData.user?.id !== subject) {
       throw new UnauthorizedException({
         code: "INVALID_SESSION",
         message: "Votre session a expiré. Reconnectez-vous.",
@@ -50,7 +97,10 @@ export class SupabaseAuthService {
 
     return {
       id: subject,
-      email: typeof data?.claims?.email === "string" ? data.claims.email : null,
+      email: userData.user.email ?? null,
+      recentPasswordAuthenticationAt: latestPasswordAuthenticationAt(
+        claimsData?.claims,
+      ),
     };
   }
 }

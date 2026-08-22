@@ -55,8 +55,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       return;
     }
 
-    const destination = searchParams.get("next") ?? "/library";
-    router.replace(destination.startsWith("/") ? destination : "/library");
+    const destination = searchParams.get("next") ?? "/home";
+    router.replace(destination.startsWith("/") ? destination : "/home");
     router.refresh();
   }
 

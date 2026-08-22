@@ -22,6 +22,19 @@ export const chapterProgressBodySchema = z
 
 export const readThroughBodySchema = z.object({ chapterId: z.uuid() }).strict();
 
+export const chapterPickerQuerySchema = z
+  .object({
+    q: z.string().trim().max(80).default(""),
+    limit: z.coerce.number().int().min(1).max(30).default(20),
+  })
+  .strict();
+
+export const initialProgressBodySchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("PLANNED") }).strict(),
+  z.object({ mode: z.literal("READING"), chapterId: z.uuid() }).strict(),
+  z.object({ mode: z.literal("FINISHED") }).strict(),
+]);
+
 export const libraryQuerySchema = z
   .object({
     status: libraryStatusSchema.optional(),
@@ -54,6 +67,8 @@ export type SeriesDetailQuery = z.infer<typeof seriesDetailQuerySchema>;
 export type LibraryQuery = z.infer<typeof libraryQuerySchema>;
 export type ChapterProgressBody = z.infer<typeof chapterProgressBodySchema>;
 export type ReadThroughBody = z.infer<typeof readThroughBodySchema>;
+export type ChapterPickerQuery = z.infer<typeof chapterPickerQuerySchema>;
+export type InitialProgressBody = z.infer<typeof initialProgressBodySchema>;
 export type AddLibraryBody = z.infer<typeof addLibraryBodySchema>;
 export type UpdateLibraryBody = z.infer<typeof updateLibraryBodySchema>;
 export type NotificationPreferenceBody = z.infer<

@@ -38,3 +38,17 @@ export type {
   ResolvedChapter,
   UnresolvedRelease,
 } from "./releases.js";
+export {
+  ACTIVITY_DATE_SOURCES,
+  INITIAL_PROGRESS_MODES,
+  PROGRESS_CONTEXTS,
+  READING_ACTIVITY_TYPES,
+  effectiveActivityDate,
+} from "./activity.js";
+export type {
+  ActivityDateSource,
+  EffectiveActivityDate,
+  InitialProgressMode,
+  ProgressContext,
+  ReadingActivityType,
+} from "./activity.js";

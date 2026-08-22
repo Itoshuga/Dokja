@@ -1,17 +1,11 @@
-import {
-  and,
-  asc,
-  eq,
-  min,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, min, sql } from "drizzle-orm";
 
 import type { Database } from "../client.js";
-import { notificationChapters, notifications } from "../schema/notifications.js";
 import {
-  notificationDeliveries,
-  pushSubscriptions,
-} from "../schema/push.js";
+  notificationChapters,
+  notifications,
+} from "../schema/notifications.js";
+import { notificationDeliveries, pushSubscriptions } from "../schema/push.js";
 
 export type PushSubscriptionInput = Readonly<{
   endpoint: string;
@@ -325,5 +319,4 @@ export class PushRepository {
       .returning({ id: notificationDeliveries.id });
     return rows.length;
   }
-
 }

@@ -45,6 +45,18 @@ export class DatabaseCatalogPersistence
     }
   }
 
+  async listLandingCovers(limit: number) {
+    if (!this.repository) throw new CatalogPersistenceUnavailableError();
+    try {
+      return await this.repository.listLandingCovers(limit);
+    } catch (error) {
+      throw new CatalogPersistenceUnavailableError(
+        "Le catalogue local est momentanément indisponible.",
+        { cause: error },
+      );
+    }
+  }
+
   async loadSeriesSource(seriesId: string, provider: Provider) {
     if (!this.chapterPersistence) {
       throw new CatalogPersistenceUnavailableError();

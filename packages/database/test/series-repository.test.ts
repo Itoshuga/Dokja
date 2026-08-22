@@ -230,6 +230,38 @@ test("a child insert failure rolls back the complete import transaction", async 
   assert.deepEqual(database.counts(), { series: 0, sources: 0, titles: 0 });
 });
 
+test("landing covers stay bounded and expose only presentation fields", async () => {
+  const rows = [
+    {
+      id: randomUUID(),
+      slug: "solo-leveling",
+      title: "Solo Leveling",
+      coverUrl: "https://cdn.mangaupdates.com/image/solo.jpg",
+    },
+  ];
+  const database = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          orderBy: () => ({
+            limit: async (limit: number) => rows.slice(0, limit),
+          }),
+        }),
+      }),
+    }),
+  } as unknown as Database;
+
+  const result = await new SeriesRepository(database).listLandingCovers(38);
+
+  assert.deepEqual(result, rows);
+  assert.deepEqual(Object.keys(result[0] ?? {}).sort(), [
+    "coverUrl",
+    "id",
+    "slug",
+    "title",
+  ]);
+});
+
 test("a requested chapter opens its canonical page in a 1000 chapter series", () => {
   const ids = Array.from(
     { length: 1000 },

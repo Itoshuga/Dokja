@@ -55,6 +55,7 @@ import { createPushDispatcherProcessor } from "./push/dispatcher.js";
 import { createWebPushProcessor } from "./push/processor.js";
 import {
   BullMqPushDeliveryQueue,
+  createWebPushBackoffStrategy,
   createPushDeliveryQueue,
   createPushDispatchQueue,
   PUSH_DELIVERY_QUEUE,
@@ -209,6 +210,9 @@ if (process.argv.includes("--check")) {
           {
             connection: deliveryConnection,
             concurrency: workerEnv.WEB_PUSH_WORKER_CONCURRENCY,
+            settings: {
+              backoffStrategy: createWebPushBackoffStrategy(workerEnv),
+            },
           },
         );
         const dispatchWorker = new Worker(

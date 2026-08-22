@@ -1,8 +1,17 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 
 import { TRACKING_PERSISTENCE } from "./tracking.contracts";
 import type { TrackingPersistence } from "./tracking.contracts";
-import type { LibraryQuery } from "./tracking.schemas";
+import type {
+  ChapterPickerQuery,
+  InitialProgressBody,
+  LibraryQuery,
+} from "./tracking.schemas";
 import { CatalogRefreshService } from "../catalog/catalog-refresh.service";
 
 @Injectable()
@@ -182,6 +191,52 @@ export class TrackingService {
         markedThrough: result.markedThrough,
         inLibrary: true,
         libraryStatus: result.status,
+        progress: await this.persistence.getProgress(userId, seriesId),
+      },
+    };
+  }
+
+  async searchChapters(seriesId: string, query: ChapterPickerQuery) {
+    return {
+      data: await this.persistence.searchChapters(
+        seriesId,
+        query.q,
+        query.limit,
+      ),
+    };
+  }
+
+  async setInitialProgress(
+    userId: string,
+    seriesId: string,
+    body: InitialProgressBody,
+  ) {
+    const result = await this.persistence.setInitialProgress(
+      userId,
+      seriesId,
+      body.mode,
+      body.mode === "READING" ? body.chapterId : null,
+    );
+    if (!result) {
+      throw new NotFoundException({
+        code: "SERIES_NOT_FOUND",
+        message: "Cette série est introuvable.",
+      });
+    }
+    if (!result.ready) {
+      throw new ConflictException({
+        code: "CHAPTERS_NOT_READY",
+        message: "Les chapitres de cette série sont encore en préparation.",
+      });
+    }
+    return {
+      data: {
+        seriesId,
+        mode: body.mode,
+        markedThrough: result.markedThrough,
+        targetChapterId: result.targetChapterId,
+        libraryStatus: result.status,
+        notifyNewChapters: result.notifyNewChapters,
         progress: await this.persistence.getProgress(userId, seriesId),
       },
     };

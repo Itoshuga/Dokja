@@ -7,7 +7,11 @@ const pushEndpointSchema = z
     message: "L’endpoint Push doit utiliser HTTPS.",
   });
 
-const pushKeySchema = z.string().min(16).max(256).regex(/^[A-Za-z0-9_-]+$/);
+const pushKeySchema = z
+  .string()
+  .min(16)
+  .max(256)
+  .regex(/^[A-Za-z0-9_-]+$/);
 
 export const pushSubscriptionSchema = z
   .object({

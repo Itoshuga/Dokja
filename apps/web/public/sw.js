@@ -1,11 +1,15 @@
 const FALLBACK_URL = "/notifications";
 const ALLOWED_PATHS = ["/notifications", "/series/"];
+const NOTIFICATION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function safeAppUrl(candidate) {
   try {
     const url = new URL(candidate || FALLBACK_URL, self.location.origin);
     const allowed = ALLOWED_PATHS.some((path) =>
-      path.endsWith("/") ? url.pathname.startsWith(path) : url.pathname === path,
+      path.endsWith("/")
+        ? url.pathname.startsWith(path)
+        : url.pathname === path,
     );
     return url.origin === self.location.origin && allowed
       ? url.href
@@ -48,16 +52,32 @@ function notificationFromPush(event) {
   };
 }
 
+function notificationClickUrl(data) {
+  const url = new URL(safeAppUrl(data?.url));
+  const notificationId = data?.notificationId;
+  if (
+    url.pathname.startsWith("/series/") &&
+    typeof notificationId === "string" &&
+    NOTIFICATION_ID_PATTERN.test(notificationId)
+  ) {
+    url.searchParams.set("notification", notificationId);
+  }
+  return url.href;
+}
+
 self.addEventListener("push", (event) => {
   const notification = notificationFromPush(event);
   event.waitUntil(
-    self.registration.showNotification(notification.title, notification.options),
+    self.registration.showNotification(
+      notification.title,
+      notification.options,
+    ),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = safeAppUrl(event.notification.data?.url);
+  const targetUrl = notificationClickUrl(event.notification.data);
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({
@@ -75,4 +95,8 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-self.__dokjaPush = { notificationFromPush, safeAppUrl };
+self.__dokjaPush = {
+  notificationClickUrl,
+  notificationFromPush,
+  safeAppUrl,
+};

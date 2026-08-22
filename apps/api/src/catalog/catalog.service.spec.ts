@@ -29,6 +29,18 @@ const canonicalImport: CanonicalSeriesImport = {
 class MemoryCatalogPersistence implements CatalogPersistence {
   private result?: CatalogImportResult;
 
+  async listLandingCovers() {
+    await Promise.resolve();
+    return [
+      {
+        id: "00000000-0000-4000-8000-000000000010",
+        slug: "solo-leveling",
+        title: "Solo Leveling",
+        coverUrl: "https://cdn.mangaupdates.com/image/solo.jpg",
+      },
+    ];
+  }
+
   async importCanonicalSeries(
     input: CanonicalSeriesImport,
   ): Promise<CatalogImportResult> {
@@ -84,6 +96,20 @@ function createProvider(): jest.Mocked<CatalogSeriesProvider> {
 }
 
 describe("CatalogService", () => {
+  it("returns landing covers from PostgreSQL without calling a provider", async () => {
+    const provider = createProvider();
+    const service = new CatalogService(
+      new ProviderRegistry([provider]),
+      new MemoryCatalogPersistence(),
+    );
+
+    const result = await service.listLandingCovers({ limit: 38 });
+
+    expect(result.data[0]?.slug).toBe("solo-leveling");
+    expect(provider.searchSeries).not.toHaveBeenCalled();
+    expect(provider.fetchCanonicalSeries).not.toHaveBeenCalled();
+  });
+
   it("returns temporary normalized search results without persistence", async () => {
     const provider = createProvider();
     const persistence = new MemoryCatalogPersistence();
@@ -181,6 +207,7 @@ describe("CatalogService", () => {
 
   it("maps an unavailable or unmigrated database to a clean 503 error", async () => {
     const persistence: CatalogPersistence = {
+      listLandingCovers: jest.fn().mockResolvedValue([]),
       importCanonicalSeries: jest
         .fn()
         .mockRejectedValue(

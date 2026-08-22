@@ -11,7 +11,12 @@ const optionalSecret = z.preprocess(
 );
 const optionalVapidPublicKey = z.preprocess(
   emptyStringToUndefined,
-  z.string().min(40).max(200).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  z
+    .string()
+    .min(40)
+    .max(200)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
 );
 
 const apiEnvSchema = z.object({

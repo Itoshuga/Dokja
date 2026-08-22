@@ -5,9 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Dokja — Manga tracker",
     short_name: "Dokja",
-    description:
-      "Suivez vos mangas, manhwas et manhuas chapitre par chapitre.",
-    start_url: "/library",
+    description: "Suivez vos mangas, manhwas et manhuas chapitre par chapitre.",
+    start_url: "/home",
     scope: "/",
     display: "standalone",
     background_color: "#fbfaf8",

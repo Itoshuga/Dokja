@@ -6,6 +6,7 @@ import type { CanonicalReleaseCandidate, ResolvedChapter } from "@dokja/domain";
 
 import type { Database } from "../src/client.js";
 import { ChapterRepository } from "../src/repositories/chapter.repository.js";
+import { chapterDiscoveries } from "../src/schema/activity.js";
 import {
   chapters,
   releases,
@@ -19,6 +20,7 @@ type ReleaseRow = typeof releases.$inferSelect;
 type SeriesRow = typeof series.$inferSelect;
 type SourceRow = typeof seriesSources.$inferSelect;
 type OutboxRow = typeof outboxEvents.$inferSelect;
+type DiscoveryRow = typeof chapterDiscoveries.$inferSelect;
 
 const seriesId = "00000000-0000-4000-8000-000000000001";
 
@@ -26,6 +28,7 @@ class InMemoryChapterDatabase {
   private chapterRows = new Map<string, ChapterRow>();
   private releaseRows = new Map<string, ReleaseRow>();
   private outboxRows = new Map<string, OutboxRow>();
+  private discoveryRows = new Map<string, DiscoveryRow>();
   private lock: Promise<void> = Promise.resolve();
   private lastChapterKey = "";
   private lastOutboxKey = "";
@@ -136,6 +139,7 @@ class InMemoryChapterDatabase {
           chapters: new Map(this.chapterRows),
           releases: new Map(this.releaseRows),
           outbox: new Map(this.outboxRows),
+          discoveries: new Map(this.discoveryRows),
           source: { ...this.sourceRow },
         };
 
@@ -145,6 +149,7 @@ class InMemoryChapterDatabase {
           this.chapterRows = snapshot.chapters;
           this.releaseRows = snapshot.releases;
           this.outboxRows = snapshot.outbox;
+          this.discoveryRows = snapshot.discoveries;
           Object.assign(this.sourceRow, snapshot.source);
           throw error;
         }
@@ -164,6 +169,7 @@ class InMemoryChapterDatabase {
       chapters: this.chapterRows.size,
       releases: this.releaseRows.size,
       events: this.outboxRows.size,
+      discoveries: this.discoveryRows.size,
     };
   }
 
@@ -238,7 +244,7 @@ class InMemoryChapterDatabase {
                   if (this.outboxRows.has(this.lastOutboxKey)) return [];
                   const row = {
                     ...input,
-                    id: randomUUID(),
+                    id: input.id ?? randomUUID(),
                     aggregateId: input.aggregateId ?? null,
                     createdAt: new Date(),
                     dispatchedAt: null,
@@ -249,6 +255,20 @@ class InMemoryChapterDatabase {
                 },
               }),
             };
+          }
+
+          if (table === chapterDiscoveries) {
+            const inputs = (Array.isArray(value) ? value : [value]) as Array<
+              typeof chapterDiscoveries.$inferInsert
+            >;
+            for (const input of inputs) {
+              if (this.discoveryRows.has(input.chapterId)) continue;
+              this.discoveryRows.set(input.chapterId, {
+                ...input,
+                id: input.id ?? randomUUID(),
+              } as DiscoveryRow);
+            }
+            return [];
           }
 
           throw new Error("unknown inserted table");
@@ -268,6 +288,18 @@ class InMemoryChapterDatabase {
             }
             if (table === seriesSources) {
               Object.assign(this.sourceRow, values);
+            }
+            if (table === chapterDiscoveries) {
+              const chapter = this.chapterRows.get(this.lastChapterKey);
+              if (chapter) {
+                const discovery = this.discoveryRows.get(chapter.id);
+                if (discovery) {
+                  this.discoveryRows.set(chapter.id, {
+                    ...discovery,
+                    ...(values as Partial<DiscoveryRow>),
+                  });
+                }
+              }
             }
           },
         }),
@@ -387,6 +419,7 @@ test("chapter and release inserts are idempotent and additive", async () => {
     chapters: 24,
     releases: 24,
     events: 1,
+    discoveries: 3,
   });
   assert.equal(database.sourceState().lastSyncedAt, syncedAt);
   assert.equal(database.sourceState().lastSyncStatus, "SUCCESS");
@@ -412,7 +445,12 @@ test("a release failure rolls the whole Chapter plus Release transaction back", 
     ),
     /simulated release insert failure/,
   );
-  assert.deepEqual(database.counts(), { chapters: 0, releases: 0, events: 0 });
+  assert.deepEqual(database.counts(), {
+    chapters: 0,
+    releases: 0,
+    events: 0,
+    discoveries: 0,
+  });
 });
 
 test("concurrent syncs converge on one canonical set", async () => {
@@ -442,6 +480,7 @@ test("concurrent syncs converge on one canonical set", async () => {
     chapters: 22,
     releases: 22,
     events: 0,
+    discoveries: 0,
   });
 });
 
@@ -470,7 +509,12 @@ test("a new Release for an existing Chapter creates no discovery event", async (
   assert.equal(result.chaptersCreated, 0);
   assert.equal(result.releasesCreated, 1);
   assert.equal(result.discoveryEventId, null);
-  assert.deepEqual(database.counts(), { chapters: 1, releases: 2, events: 0 });
+  assert.deepEqual(database.counts(), {
+    chapters: 1,
+    releases: 2,
+    events: 0,
+    discoveries: 0,
+  });
 });
 
 test("a metadata correction on an existing Chapter creates no discovery event", async () => {
@@ -500,5 +544,10 @@ test("a metadata correction on an existing Chapter creates no discovery event", 
 
   assert.equal(result.chaptersCreated, 0);
   assert.equal(result.discoveryEventId, null);
-  assert.deepEqual(database.counts(), { chapters: 1, releases: 1, events: 0 });
+  assert.deepEqual(database.counts(), {
+    chapters: 1,
+    releases: 1,
+    events: 0,
+    discoveries: 0,
+  });
 });

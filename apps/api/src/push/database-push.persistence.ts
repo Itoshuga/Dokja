@@ -60,9 +60,7 @@ export class DatabasePushPersistence
   isSubscriptionOwnedByUser(
     ...args: Parameters<PushRepository["isSubscriptionOwnedByUser"]>
   ) {
-    return this.execute(() =>
-      this.ready.isSubscriptionOwnedByUser(...args),
-    );
+    return this.execute(() => this.ready.isSubscriptionOwnedByUser(...args));
   }
 
   deleteSubscriptionForUser(

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LibraryPage } from "@/components/library-page";
+import { activityKeys, homeKeys } from "@/lib/api";
 
 const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
@@ -189,6 +190,7 @@ describe("LibraryPage", () => {
         variables: { seriesId: string; status: "PAUSED" },
         context: { previous: typeof previous },
       ) => void;
+      onSettled: () => void;
     };
     const variables = { seriesId: item.series.id, status: "PAUSED" } as const;
     const context = await mutation.onMutate(variables);
@@ -198,5 +200,13 @@ describe("LibraryPage", () => {
 
     mutation.onError(new Error("network"), variables, context);
     expect(mocks.setQueryData.mock.calls.at(-1)?.[1]).toBe(previous);
+
+    mutation.onSettled();
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: homeKeys.all,
+    });
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: activityKeys.all,
+    });
   });
 });

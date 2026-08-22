@@ -55,9 +55,9 @@ describe("shared-browser Push safety", () => {
       data: { subscribedThisDevice: false },
     });
 
-    await expect(
-      removeStaleAccountSubscription(subscription),
-    ).resolves.toBe(false);
+    await expect(removeStaleAccountSubscription(subscription)).resolves.toBe(
+      false,
+    );
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 

@@ -1,11 +1,18 @@
+import { CatalogPersistenceUnavailableError } from "@dokja/application";
 import type { Provider } from "@dokja/domain";
 import type { ProviderRegistry } from "@dokja/providers";
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 
 import { CATALOG_PERSISTENCE, PROVIDER_REGISTRY } from "./catalog.contracts";
 import type { CatalogPersistence } from "./catalog.contracts";
 import { rethrowCatalogError } from "./catalog-error.mapper";
 import type { ImportSeriesBody, SearchSeriesQuery } from "./catalog.schemas";
+import type { LandingCoversQuery } from "./catalog.schemas";
 import { CatalogRefreshService } from "./catalog-refresh.service";
 
 @Injectable()
@@ -20,6 +27,23 @@ export class CatalogService {
     @Inject(CatalogRefreshService)
     private readonly refresh?: CatalogRefreshService,
   ) {}
+
+  async listLandingCovers(input: LandingCoversQuery) {
+    try {
+      return { data: await this.persistence.listLandingCovers(input.limit) };
+    } catch (error) {
+      if (error instanceof CatalogPersistenceUnavailableError) {
+        this.logger.warn(
+          "operation=landing-covers failure=PERSISTENCE_UNAVAILABLE",
+        );
+        throw new ServiceUnavailableException({
+          code: "PERSISTENCE_UNAVAILABLE",
+          message: error.message,
+        });
+      }
+      throw error;
+    }
+  }
 
   async searchSeries(input: SearchSeriesQuery) {
     const providerKey = "MANGA_UPDATES" satisfies Provider;

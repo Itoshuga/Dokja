@@ -2,6 +2,7 @@ import { Mail } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { LogoutButton } from "@/components/logout-button";
+import { DeleteAccountSection } from "@/components/delete-account-section";
 import { PushNotificationSettings } from "@/components/push-notification-settings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -48,6 +49,7 @@ export default async function ProfilePage() {
         <div className="mt-6">
           <LogoutButton />
         </div>
+        <DeleteAccountSection email={data.user.email ?? null} />
       </section>
     </div>
   );

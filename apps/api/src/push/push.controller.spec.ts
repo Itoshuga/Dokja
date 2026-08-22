@@ -1,4 +1,8 @@
-import type { CanActivate, ExecutionContext, INestApplication } from "@nestjs/common";
+import type {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+} from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 
@@ -46,7 +50,16 @@ describe("PushController", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     guard.authorized = true;
+    push.configForClient.mockReturnValue({
+      data: { available: true, publicKey: "public-key" },
+    });
     push.subscribe.mockResolvedValue({ data: { subscribed: true } });
+    push.status.mockResolvedValue({
+      data: { subscribedThisDevice: true },
+    });
+    push.unsubscribe.mockResolvedValue({
+      data: { removed: true, subscribed: false },
+    });
   });
 
   afterAll(async () => app.close());
@@ -79,5 +92,20 @@ describe("PushController", () => {
       .post("/push/subscriptions")
       .send({})
       .expect(403);
+  });
+
+  it("derives ownership for status and idempotent removal", async () => {
+    const endpoint = "https://push.example.test/subscription-a";
+    await request(app.getHttpServer())
+      .post("/push/subscriptions/status")
+      .send({ endpoint })
+      .expect(201);
+    expect(push.status).toHaveBeenCalledWith(USER_ID, endpoint);
+
+    await request(app.getHttpServer())
+      .delete("/push/subscriptions")
+      .send({ endpoint })
+      .expect(200);
+    expect(push.unsubscribe).toHaveBeenCalledWith(USER_ID, endpoint);
   });
 });

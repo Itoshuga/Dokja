@@ -27,6 +27,28 @@ const webPushMigration = readFileSync(
   new URL("../drizzle/0005_add_web_push_delivery.sql", import.meta.url),
   "utf8",
 );
+const homeMigration = readFileSync(
+  new URL("../drizzle/0006_add_home_read_activity_index.sql", import.meta.url),
+  "utf8",
+);
+const activityMigration = readFileSync(
+  new URL("../drizzle/0007_add_catalog_activity.sql", import.meta.url),
+  "utf8",
+);
+const activityCursorMigration = readFileSync(
+  new URL(
+    "../drizzle/0008_complete_activity_cursor_index.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const onboardingMigration = readFileSync(
+  new URL(
+    "../drizzle/0009_add_onboarding_and_reading_history.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 
 test("a provider resource can map to only one canonical series", () => {
   assert.match(
@@ -229,6 +251,35 @@ test("advanced library defaults new entries to Planned and supports large librar
   );
 });
 
+test("Home recent activity has a user-scoped chronological index", () => {
+  assert.match(
+    homeMigration,
+    /CREATE INDEX "chapter_progress_user_read_at_idx"[\s\S]*\("user_id","read_at"\)/,
+  );
+});
+
+test("catalog Activity is durable, canonical and does not backfill history", () => {
+  assert.match(activityMigration, /CREATE TABLE "chapter_discoveries"/);
+  assert.match(
+    activityMigration,
+    /CREATE UNIQUE INDEX "chapter_discoveries_chapter_unique"[\s\S]*\("chapter_id"\)/,
+  );
+  assert.match(
+    activityMigration,
+    /CREATE INDEX "chapter_discoveries_activity_cursor_idx"[\s\S]*"activity_at" DESC[\s\S]*"batch_id" DESC[\s\S]*"date_source" DESC/,
+  );
+  assert.match(
+    activityMigration,
+    /"chapter_discoveries_batch_id_outbox_events_id_fk"[\s\S]*ON DELETE restrict/,
+  );
+  assert.doesNotMatch(activityMigration, /INSERT INTO "chapter_discoveries"/i);
+  assert.doesNotMatch(activityMigration, /SELECT[\s\S]*FROM "chapters"/i);
+  assert.match(
+    activityCursorMigration,
+    /"activity_at" DESC[\s\S]*"batch_id" DESC[\s\S]*"date_source" DESC[\s\S]*"series_id" DESC/,
+  );
+});
+
 test("web push subscriptions are unique, bounded and owned by auth users", () => {
   assert.match(webPushMigration, /CREATE TABLE "push_subscriptions"/);
   assert.match(
@@ -262,5 +313,102 @@ test("web push deliveries are durable and idempotent per notification and device
   assert.match(
     webPushMigration,
     /"notification_deliveries_subscription_id_push_subscriptions_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+});
+
+test("onboarding is explicit, resumable and existing users are not forced through it", () => {
+  assert.match(onboardingMigration, /CREATE TABLE "user_profiles"/);
+  assert.match(onboardingMigration, /"onboarding_completed_at" timestamp/);
+  assert.match(
+    onboardingMigration,
+    /INSERT INTO "public"\."user_profiles"[\s\S]*SELECT "id", now\(\)[\s\S]*FROM "auth"\."users"/,
+  );
+  assert.match(
+    onboardingMigration,
+    /CREATE TRIGGER "dokja_auth_user_created"[\s\S]*AFTER INSERT ON "auth"\."users"/,
+  );
+  assert.match(
+    onboardingMigration,
+    /INSERT INTO "public"\."user_profiles" \("user_id"\)[\s\S]*VALUES \(NEW\."id"\)/,
+  );
+});
+
+test("initial progress is separated from real reading activity", () => {
+  assert.match(
+    onboardingMigration,
+    /CREATE TYPE "public"\."progress_context" AS ENUM\('USER_ACTION', 'INITIAL_PROGRESS'\)/,
+  );
+  assert.match(
+    onboardingMigration,
+    /CREATE TYPE "public"\."reading_activity_type"[\s\S]*'INITIAL_PROGRESS_SET'/,
+  );
+  assert.match(onboardingMigration, /CREATE TABLE "reading_activity_events"/);
+  assert.match(
+    onboardingMigration,
+    /ALTER TABLE "chapter_progress" ADD COLUMN "context"[\s\S]*DEFAULT 'USER_ACTION' NOT NULL/,
+  );
+  assert.match(
+    onboardingMigration,
+    /CREATE INDEX "reading_activity_events_user_type_occurred_idx"/,
+  );
+});
+
+test("every personal row is reachable from auth.users through an indexed cascade", () => {
+  assert.match(
+    onboardingMigration,
+    /"user_profiles_user_id_users_id_fk"[\s\S]*REFERENCES "auth"\."users"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    migration,
+    /"library_entries_user_id_users_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    migration,
+    /"chapter_progress_user_id_users_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    onboardingMigration,
+    /"reading_activity_events_user_id_users_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    notificationsMigration,
+    /"notifications_user_id_users_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    notificationsMigration,
+    /"notification_chapters_notification_id_notifications_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    webPushMigration,
+    /"push_subscriptions_user_id_users_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    webPushMigration,
+    /"notification_deliveries_notification_id_notifications_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+  assert.match(
+    webPushMigration,
+    /"notification_deliveries_subscription_id_push_subscriptions_id_fk"[\s\S]*ON DELETE cascade/,
+  );
+
+  assert.match(
+    migration,
+    /CREATE UNIQUE INDEX "library_entries_user_series_unique"[\s\S]*\("user_id","series_id"\)/,
+  );
+  assert.match(
+    migration,
+    /CONSTRAINT "chapter_progress_user_chapter_pk" PRIMARY KEY\("user_id","chapter_id"\)/,
+  );
+  assert.match(
+    onboardingMigration,
+    /CREATE INDEX "reading_activity_events_user_occurred_idx"[\s\S]*\("user_id","occurred_at"\)/,
+  );
+  assert.match(
+    notificationsMigration,
+    /CREATE INDEX "notifications_user_created_at_idx"[\s\S]*\("user_id","created_at"/,
+  );
+  assert.match(
+    webPushMigration,
+    /CREATE INDEX "push_subscriptions_user_id_idx"[\s\S]*\("user_id"\)/,
   );
 });

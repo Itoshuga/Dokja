@@ -87,6 +87,96 @@ select:focus-visible {
   background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
+@keyframes landing-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landing-covers-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.landing-hero-content {
+  animation: landing-content-enter 480ms ease-out both;
+}
+
+.landing-cover-wall {
+  height: clamp(16rem, 35svh, 24rem);
+  animation: landing-covers-enter 620ms 60ms ease-out both;
+}
+
+.landing-cover-card {
+  display: none;
+  left: var(--cover-mobile-x);
+  bottom: var(--cover-mobile-bottom);
+  z-index: var(--cover-mobile-layer);
+  width: clamp(7.5rem, 34vw, 9rem);
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%) rotate(var(--cover-mobile-rotate))
+    scale(var(--cover-mobile-scale));
+  transform-origin: bottom center;
+}
+
+.landing-cover-card[data-mobile="true"] {
+  display: block;
+}
+
+@keyframes onboarding-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.onboarding-step {
+  animation: onboarding-step-enter 240ms ease-out both;
+}
+
+@media (min-width: 640px) {
+  .landing-cover-card {
+    display: none;
+    left: var(--cover-tablet-x);
+    bottom: var(--cover-tablet-bottom);
+    z-index: var(--cover-tablet-layer);
+    width: clamp(7.5rem, 18vw, 11rem);
+    transform: translateX(-50%) rotate(var(--cover-tablet-rotate))
+      scale(var(--cover-tablet-scale));
+  }
+
+  .landing-cover-card[data-tablet="true"] {
+    display: block;
+  }
+}
+
+@media (min-width: 1280px) {
+  .landing-cover-card {
+    display: block;
+    left: var(--cover-x);
+    bottom: var(--cover-bottom);
+    z-index: var(--cover-layer);
+    width: clamp(10rem, 15vw, 18rem);
+    transform: translateX(-50%) rotate(var(--cover-rotate))
+      scale(var(--cover-scale));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

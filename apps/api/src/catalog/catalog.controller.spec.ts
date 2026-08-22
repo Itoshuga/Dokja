@@ -10,6 +10,7 @@ import { SyncSeriesChaptersService } from "./sync-series-chapters.service";
 describe("CatalogController", () => {
   let app: INestApplication;
   const catalogService = {
+    listLandingCovers: jest.fn(),
     searchSeries: jest.fn(),
     importSeries: jest.fn(),
   };
@@ -35,6 +36,16 @@ describe("CatalogController", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    catalogService.listLandingCovers.mockResolvedValue({
+      data: [
+        {
+          id: "00000000-0000-4000-8000-000000000010",
+          slug: "solo-leveling",
+          title: "Solo Leveling",
+          coverUrl: "https://cdn.mangaupdates.com/image/solo.jpg",
+        },
+      ],
+    });
     catalogService.searchSeries.mockResolvedValue({
       data: [
         {
@@ -78,6 +89,29 @@ describe("CatalogController", () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it("GET /series/landing-covers returns a bounded local catalog selection", async () => {
+    await request(app.getHttpServer())
+      .get("/series/landing-covers")
+      .query({ limit: 38 })
+      .expect(200)
+      .expect(
+        "Cache-Control",
+        "public, max-age=300, stale-while-revalidate=3600",
+      )
+      .expect((response) => {
+        expect(response.body.data[0].slug).toBe("solo-leveling");
+      });
+
+    expect(catalogService.listLandingCovers).toHaveBeenCalledWith({
+      limit: 38,
+    });
+
+    await request(app.getHttpServer())
+      .get("/series/landing-covers")
+      .query({ limit: 41 })
+      .expect(400);
   });
 
   it("GET /series/search validates defaults and returns the stable shape", async () => {

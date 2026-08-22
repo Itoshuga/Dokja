@@ -9,14 +9,8 @@ export interface PushPersistence {
     subscription: PushSubscriptionInput,
     now: Date,
   ): Promise<SavePushSubscriptionResult>;
-  isSubscriptionOwnedByUser(
-    userId: string,
-    endpoint: string,
-  ): Promise<boolean>;
-  deleteSubscriptionForUser(
-    userId: string,
-    endpoint: string,
-  ): Promise<boolean>;
+  isSubscriptionOwnedByUser(userId: string, endpoint: string): Promise<boolean>;
+  deleteSubscriptionForUser(userId: string, endpoint: string): Promise<boolean>;
 }
 
 export const PUSH_PERSISTENCE = Symbol("PUSH_PERSISTENCE");

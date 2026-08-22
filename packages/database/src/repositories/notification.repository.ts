@@ -17,10 +17,7 @@ import {
   notifications,
   outboxEvents,
 } from "../schema/notifications.js";
-import {
-  notificationDeliveries,
-  pushSubscriptions,
-} from "../schema/push.js";
+import { notificationDeliveries, pushSubscriptions } from "../schema/push.js";
 import { libraryEntries } from "../schema/user-data.js";
 
 export type NotificationListRecord = Readonly<{

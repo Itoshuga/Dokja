@@ -23,7 +23,7 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/chapter-repository.test.ts test/library-performance.test.ts test/migration-contract.test.mjs test/series-repository.test.ts",
+    "test": "tsx --test test/account-deletion.test.ts test/activity-performance.test.ts test/activity-repository.test.ts test/chapter-repository.test.ts test/home-repository.test.ts test/library-performance.test.ts test/migration-contract.test.mjs test/series-repository.test.ts test/tracking-repository.test.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "db:studio": "drizzle-kit studio --config drizzle.config.ts"

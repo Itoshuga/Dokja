@@ -23,7 +23,9 @@ export class PushService {
     const publicKey = this.config.get("WEB_PUSH_VAPID_PUBLIC_KEY", {
       infer: true,
     });
-    return { data: { available: Boolean(publicKey), publicKey: publicKey ?? null } };
+    return {
+      data: { available: Boolean(publicKey), publicKey: publicKey ?? null },
+    };
   }
 
   async subscribe(userId: string, body: PushSubscriptionBody) {
@@ -57,8 +59,10 @@ export class PushService {
   async status(userId: string, endpoint: string) {
     return {
       data: {
-        subscribedThisDevice:
-          await this.persistence.isSubscriptionOwnedByUser(userId, endpoint),
+        subscribedThisDevice: await this.persistence.isSubscriptionOwnedByUser(
+          userId,
+          endpoint,
+        ),
       },
     };
   }

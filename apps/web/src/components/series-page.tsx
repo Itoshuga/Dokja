@@ -26,8 +26,12 @@ import { ProgressBar } from "@/components/progress-bar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  activityKeys,
   addToLibrary,
   getSeries,
+  homeKeys,
+  markNotificationRead,
+  notificationKeys,
   queryKeys,
   readThrough,
   removeFromLibrary,
@@ -50,9 +54,11 @@ import { cn } from "@/lib/utils";
 export function SeriesPage({
   slug,
   continueChapterId,
+  pushNotificationId,
 }: {
   slug: string;
   continueChapterId?: string | undefined;
+  pushNotificationId?: string | undefined;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -61,6 +67,7 @@ export function SeriesPage({
     [continueChapterId, slug],
   );
   const autoRevealStarted = useRef(false);
+  const notificationReadStarted = useRef(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [revealingChapter, setRevealingChapter] = useState(false);
@@ -121,8 +128,11 @@ export function SeriesPage({
       }
       setFeedback("L’action n’a pas pu être enregistrée. Réessayez.");
     },
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
+    },
   });
 
   const statusMutation = useMutation({
@@ -163,8 +173,11 @@ export function SeriesPage({
       }
       setFeedback("Le statut n’a pas pu être modifié. Réessayez.");
     },
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
+    },
   });
 
   const chapterMutation = useMutation({
@@ -203,6 +216,8 @@ export function SeriesPage({
           : cache,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
     },
   });
 
@@ -247,6 +262,8 @@ export function SeriesPage({
           : cache,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
     },
   });
 
@@ -281,8 +298,11 @@ export function SeriesPage({
       }
       setFeedback("La préférence de notification n’a pas pu être enregistrée.");
     },
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
+    },
   });
 
   const revealChapter = useCallback(
@@ -321,6 +341,24 @@ export function SeriesPage({
     autoRevealStarted.current = true;
     void revealChapter(continueChapterId);
   }, [continueChapterId, detail.data, revealChapter]);
+
+  useEffect(() => {
+    if (
+      !pushNotificationId ||
+      !session.data ||
+      notificationReadStarted.current
+    ) {
+      return;
+    }
+    notificationReadStarted.current = true;
+    void markNotificationRead(pushNotificationId)
+      .then(() =>
+        queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+      )
+      .catch(() => {
+        notificationReadStarted.current = false;
+      });
+  }, [pushNotificationId, queryClient, session.data]);
 
   if (detail.isPending) return <SeriesLoading />;
   if (detail.isError || !detail.data.pages[0]) {

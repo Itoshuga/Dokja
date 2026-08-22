@@ -144,6 +144,23 @@ Les statuts personnels, les règles de reprise, les préférences d’alerte et 
 requêtes agrégées de la Library sont documentés dans
 [`docs/architecture/library-statuses.md`](docs/architecture/library-statuses.md).
 
+La Home authentifiée, ses sections actionnables, ses limites SQL et la
+coordination du cache sont documentées dans
+[`docs/architecture/personalized-home.md`](docs/architecture/personalized-home.md).
+
+Le parcours Landing → Signup → Onboarding → Home, la reprise, la progression
+initiale et sa distinction avec une vraie séance de lecture sont documentés dans
+[`docs/architecture/onboarding.md`](docs/architecture/onboarding.md).
+
+La suppression définitive du compte, la réauthentification récente, les
+cascades personnelles, la conservation du catalogue et les limites de rétention
+sont documentées dans
+[`docs/architecture/account-deletion.md`](docs/architecture/account-deletion.md).
+
+Le flux Activity canonique, ses dates effectives, ses scopes, sa pagination et
+ses garanties de performance sont documentés dans
+[`docs/architecture/catalog-activity.md`](docs/architecture/catalog-activity.md).
+
 ## Redis, scheduler et worker
 
 Avec Docker disponible :
@@ -209,38 +226,38 @@ pnpm db:studio
 
 ## Variables d’environnement
 
-| Variable                             | Portée             | Requise maintenant                   |
-| ------------------------------------ | ------------------ | ------------------------------------ |
-| `API_PORT`                           | API                | Non, défaut `3001`                   |
-| `WEB_ORIGIN`                         | API/CORS           | Non, défaut `http://localhost:3000`  |
-| `NEXT_PUBLIC_API_URL`                | Navigateur         | Non, défaut `http://localhost:3001`  |
-| `REDIS_URL`                          | Worker             | Non, défaut `redis://localhost:6379` |
-| `DATABASE_URL`                       | Serveur/Drizzle    | Lors d’un accès PostgreSQL           |
-| `MANGAUPDATES_API_BASE_URL`          | API/serveur        | Non, défaut officiel `/v1`           |
-| `MANGAUPDATES_API_TIMEOUT_MS`        | API/serveur        | Non, défaut `8000`                   |
-| `MANGAUPDATES_RELEASE_MAX_PAGES`     | API/serveur        | Non, défaut `20`                     |
-| `MANGAUPDATES_RELEASE_PAGE_DELAY_MS` | API/serveur        | Non, défaut `250` ms                 |
-| `SYNC_WORKER_CONCURRENCY`            | Worker             | Non, défaut `2`                      |
-| `SYNC_RATE_LIMIT_MAX`                | Worker             | Non, défaut `2` jobs/fenêtre         |
-| `SYNC_RATE_LIMIT_DURATION_MS`        | Worker             | Non, défaut `60000`                  |
-| `SYNC_MAX_ATTEMPTS`                  | Worker             | Non, défaut `3`                      |
-| `SYNC_BACKOFF_BASE_MS`               | Worker             | Non, défaut `30000`                  |
-| `SYNC_SCHEDULER_INTERVAL_MS`         | Worker             | Non, défaut `60000`                  |
-| `SYNC_SCHEDULER_BATCH_SIZE`          | Worker             | Non, défaut `100`                    |
-| `SYNC_*_INTERVAL_MINUTES`            | API/worker         | Non, tiers `15/60/360/1440`          |
-| `NOTIFICATION_FANOUT_BATCH_SIZE`     | Worker             | Non, défaut `500`                    |
-| `NOTIFICATION_WORKER_CONCURRENCY`    | Worker             | Non, défaut `2`                      |
-| `NOTIFICATION_MAX_ATTEMPTS`          | Worker             | Non, défaut `8`                      |
-| `OUTBOX_DISPATCH_INTERVAL_MS`        | Worker             | Non, défaut `30000`                  |
-| `OUTBOX_DISPATCH_BATCH_SIZE`         | Worker             | Non, défaut `100`                    |
-| `WEB_PUSH_VAPID_PUBLIC_KEY`          | API/worker          | Pour activer Web Push                |
-| `WEB_PUSH_VAPID_PRIVATE_KEY`         | Worker uniquement   | Pour activer Web Push                |
-| `WEB_PUSH_VAPID_SUBJECT`             | Worker uniquement   | Pour activer Web Push                |
-| `SUPABASE_URL`                       | Serveur futur      | Non                                  |
-| `SUPABASE_ANON_KEY`                  | Serveur futur      | Non                                  |
-| `SUPABASE_SERVICE_ROLE_KEY`          | Serveur uniquement | Non                                  |
-| `NEXT_PUBLIC_SUPABASE_URL`           | Navigateur futur   | Non                                  |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`      | Navigateur futur   | Non                                  |
+| Variable                             | Portée            | Requise maintenant                   |
+| ------------------------------------ | ----------------- | ------------------------------------ |
+| `API_PORT`                           | API               | Non, défaut `3001`                   |
+| `WEB_ORIGIN`                         | API/CORS          | Non, défaut `http://localhost:3000`  |
+| `NEXT_PUBLIC_API_URL`                | Navigateur        | Non, défaut `http://localhost:3001`  |
+| `REDIS_URL`                          | Worker            | Non, défaut `redis://localhost:6379` |
+| `DATABASE_URL`                       | Serveur/Drizzle   | Lors d’un accès PostgreSQL           |
+| `MANGAUPDATES_API_BASE_URL`          | API/serveur       | Non, défaut officiel `/v1`           |
+| `MANGAUPDATES_API_TIMEOUT_MS`        | API/serveur       | Non, défaut `8000`                   |
+| `MANGAUPDATES_RELEASE_MAX_PAGES`     | API/serveur       | Non, défaut `20`                     |
+| `MANGAUPDATES_RELEASE_PAGE_DELAY_MS` | API/serveur       | Non, défaut `250` ms                 |
+| `SYNC_WORKER_CONCURRENCY`            | Worker            | Non, défaut `2`                      |
+| `SYNC_RATE_LIMIT_MAX`                | Worker            | Non, défaut `2` jobs/fenêtre         |
+| `SYNC_RATE_LIMIT_DURATION_MS`        | Worker            | Non, défaut `60000`                  |
+| `SYNC_MAX_ATTEMPTS`                  | Worker            | Non, défaut `3`                      |
+| `SYNC_BACKOFF_BASE_MS`               | Worker            | Non, défaut `30000`                  |
+| `SYNC_SCHEDULER_INTERVAL_MS`         | Worker            | Non, défaut `60000`                  |
+| `SYNC_SCHEDULER_BATCH_SIZE`          | Worker            | Non, défaut `100`                    |
+| `SYNC_*_INTERVAL_MINUTES`            | API/worker        | Non, tiers `15/60/360/1440`          |
+| `NOTIFICATION_FANOUT_BATCH_SIZE`     | Worker            | Non, défaut `500`                    |
+| `NOTIFICATION_WORKER_CONCURRENCY`    | Worker            | Non, défaut `2`                      |
+| `NOTIFICATION_MAX_ATTEMPTS`          | Worker            | Non, défaut `8`                      |
+| `OUTBOX_DISPATCH_INTERVAL_MS`        | Worker            | Non, défaut `30000`                  |
+| `OUTBOX_DISPATCH_BATCH_SIZE`         | Worker            | Non, défaut `100`                    |
+| `WEB_PUSH_VAPID_PUBLIC_KEY`          | API/worker        | Pour activer Web Push                |
+| `WEB_PUSH_VAPID_PRIVATE_KEY`         | Worker uniquement | Pour activer Web Push                |
+| `WEB_PUSH_VAPID_SUBJECT`             | Worker uniquement | Pour activer Web Push                |
+| `SUPABASE_URL`                       | Serveur futur     | Non                                  |
+| `SUPABASE_ANON_KEY`                  | Serveur futur     | Non                                  |
+| `SUPABASE_SERVICE_ROLE_KEY`          | API uniquement    | Pour supprimer un compte             |
+| `NEXT_PUBLIC_SUPABASE_URL`           | Navigateur futur  | Non                                  |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`      | Navigateur futur  | Non                                  |
 
 Ne jamais préfixer ni copier `SUPABASE_SERVICE_ROLE_KEY` dans une variable
 `NEXT_PUBLIC_*`. Les fichiers `.env` sont ignorés par Git ; seul

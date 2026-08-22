@@ -145,18 +145,9 @@ const workerEnvSchema = z.object({
     .min(1)
     .max(20)
     .default(2),
-  WEB_PUSH_SEND_CONCURRENCY: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(20)
-    .default(5),
+  WEB_PUSH_SEND_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
   WEB_PUSH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
-  WEB_PUSH_BACKOFF_BASE_MS: z.coerce
-    .number()
-    .int()
-    .min(1_000)
-    .default(10_000),
+  WEB_PUSH_BACKOFF_BASE_MS: z.coerce.number().int().min(1_000).default(10_000),
   WEB_PUSH_DISPATCH_INTERVAL_MS: z.coerce
     .number()
     .int()

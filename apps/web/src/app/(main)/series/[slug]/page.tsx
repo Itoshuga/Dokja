@@ -5,9 +5,15 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ chapter?: string }>;
+  searchParams: Promise<{ chapter?: string; notification?: string }>;
 }) {
   const { slug } = await params;
-  const { chapter } = await searchParams;
-  return <SeriesPage continueChapterId={chapter} slug={slug} />;
+  const { chapter, notification } = await searchParams;
+  return (
+    <SeriesPage
+      continueChapterId={chapter}
+      pushNotificationId={notification}
+      slug={slug}
+    />
+  );
 }

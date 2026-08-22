@@ -7,10 +7,8 @@ import { z } from "zod";
 
 import type { WorkerLogger } from "../catalog-sync/processor.js";
 import type { WorkerEnvironment } from "../config/env.js";
-import {
-  classifyPushFailure,
-  type WebPushSender,
-} from "./web-push-gateway.js";
+import { WebPushRetryError } from "./queue.js";
+import { classifyPushFailure, type WebPushSender } from "./web-push-gateway.js";
 
 const pushDeliveryJobSchema = z.object({ notificationId: z.uuid() });
 
@@ -84,8 +82,7 @@ export function createWebPushProcessor({
   logger?: WorkerLogger;
 }>) {
   return async (
-    job: Pick<Job, "data" | "id" | "name"> &
-      Partial<Pick<Job, "attemptsMade">>,
+    job: Pick<Job, "data" | "id" | "name"> & Partial<Pick<Job, "attemptsMade">>,
   ) => {
     const parsed = pushDeliveryJobSchema.safeParse(job.data);
     if (!parsed.success) {
@@ -109,6 +106,7 @@ export function createWebPushProcessor({
     let expired = 0;
     let failed = 0;
     let transient = 0;
+    let retryAfterMs = 0;
     const payload = pushPayload(notification);
     await forEachWithConcurrency(
       notification.deliveries,
@@ -148,8 +146,7 @@ export function createWebPushProcessor({
             failed += 1;
           } else {
             const finalAttempt =
-              (job.attemptsMade ?? 0) + 1 >=
-              environment.WEB_PUSH_MAX_ATTEMPTS;
+              (job.attemptsMade ?? 0) + 1 >= environment.WEB_PUSH_MAX_ATTEMPTS;
             if (finalAttempt) {
               await repository.markPermanentFailure(
                 delivery.id,
@@ -166,6 +163,7 @@ export function createWebPushProcessor({
                 clock.now(),
               );
               transient += 1;
+              retryAfterMs = Math.max(retryAfterMs, failure.retryAfterMs ?? 0);
             }
           }
         }
@@ -182,7 +180,10 @@ export function createWebPushProcessor({
       status: transient > 0 ? "retry" : "success",
     });
     if (transient > 0) {
-      throw new Error(`${transient} livraison(s) Web Push à réessayer.`);
+      throw new WebPushRetryError(
+        transient,
+        retryAfterMs > 0 ? retryAfterMs : undefined,
+      );
     }
     return { accepted, expired, failed, skipped: 0 };
   };

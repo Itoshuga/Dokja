@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Compass, Library, UserRound } from "lucide-react";
+import { BookOpen, Compass, House, Library, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notification-bell";
 
 const navigation = [
+  { href: "/home", label: "Accueil", icon: House },
   { href: "/library", label: "Bibliothèque", icon: Library },
   { href: "/explore", label: "Explorer", icon: Compass },
   { href: "/profile", label: "Profil", icon: UserRound },
@@ -15,10 +16,11 @@ const navigation = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isHome = pathname === "/home";
   return (
     <div className="min-h-dvh bg-background md:grid md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh border-r bg-card px-5 py-7 md:flex md:flex-col lg:px-6">
-        <Link className="flex items-center gap-3" href="/explore">
+        <Link className="flex items-center gap-3" href="/home">
           <span className="grid size-9 place-items-center rounded-xl bg-foreground text-background">
             <BookOpen aria-hidden="true" className="size-[1.125rem]" />
           </span>
@@ -56,9 +58,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0">
         <main className="mx-auto min-h-dvh w-full max-w-[76rem] px-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-6 min-[390px]:px-5 sm:px-7 sm:pt-8 md:px-9 md:pb-14 lg:px-12 lg:pt-10 xl:px-14">
-          <div className="mb-3 flex justify-end sm:mb-4">
-            <NotificationBell />
-          </div>
+          {!isHome ? (
+            <div className="mb-3 flex justify-end sm:mb-4">
+              <NotificationBell />
+            </div>
+          ) : null}
           {children}
         </main>
       </div>
@@ -67,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Navigation principale"
         className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/96 px-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl md:hidden"
       >
-        <ul className="mx-auto grid max-w-md grid-cols-3">
+        <ul className="mx-auto grid max-w-md grid-cols-4">
           {navigation.map((item) => {
             const active = pathname.startsWith(item.href);
             const Icon = item.icon;

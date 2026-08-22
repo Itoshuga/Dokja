@@ -1,0 +1,1 @@
+CREATE INDEX "chapter_progress_user_read_at_idx" ON "chapter_progress" USING btree ("user_id","read_at");

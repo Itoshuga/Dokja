@@ -1,6 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  InstallPromptProvider,
+  type BeforeInstallPromptEvent,
+} from "@/components/install-prompt-provider";
 import { PushNotificationSettings } from "@/components/push-notification-settings";
 import {
   getPushConfig,
@@ -67,9 +77,20 @@ function setPermission(
   return requestPermission;
 }
 
+function renderSettings() {
+  return render(
+    <InstallPromptProvider>
+      <PushNotificationSettings />
+    </InstallPromptProvider>,
+  );
+}
+
 describe("Push notification settings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(browserSubscription.unsubscribe)
+      .mockReset()
+      .mockResolvedValue(true);
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: vi.fn(() => ({ matches: false })),
@@ -109,7 +130,7 @@ describe("Push notification settings", () => {
       "default",
       vi.fn(() => Promise.resolve("granted" as const)),
     );
-    render(<PushNotificationSettings />);
+    renderSettings();
 
     const button = await screen.findByRole("button", {
       name: /Activer sur cet appareil/,
@@ -121,14 +142,12 @@ describe("Push notification settings", () => {
     await waitFor(() =>
       expect(registerPushSubscription).toHaveBeenCalledOnce(),
     );
-    expect(
-      await screen.findByText("Activé sur cet appareil."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Activé sur cet appareil.")).toBeTruthy();
   });
 
   it("explains a denied permission instead of repeating the prompt", async () => {
     const requestPermission = setPermission("denied");
-    render(<PushNotificationSettings />);
+    renderSettings();
 
     expect(
       await screen.findByText(/Les notifications sont bloquées/),
@@ -139,17 +158,107 @@ describe("Push notification settings", () => {
     expect(requestPermission).not.toHaveBeenCalled();
   });
 
+  it("re-enables a missing subscription without repeating a granted prompt", async () => {
+    const requestPermission = setPermission("granted");
+    renderSettings();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /Activer sur cet appareil/,
+      }),
+    );
+
+    await waitFor(() => expect(pushManager.subscribe).toHaveBeenCalledOnce());
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("removes the current device both server-side and in the browser", async () => {
+    setPermission("granted");
+    pushManager.getSubscription.mockResolvedValue(browserSubscription);
+    renderSettings();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Désactiver" }));
+
+    await waitFor(() =>
+      expect(unregisterPushSubscription).toHaveBeenCalledWith(
+        browserSubscription.endpoint,
+      ),
+    );
+    expect(browserSubscription.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("reports unsupported desktop browsers without a broken action", async () => {
+    setPermission("default");
+    vi.mocked(isWebPushSupported).mockReturnValue(false);
+    renderSettings();
+
+    expect(
+      await screen.findByText(
+        /ne prend pas en charge les notifications Web Push/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Activer sur cet appareil/ }),
+    ).toBeNull();
+  });
+
+  it("refreshes the UI after permission is revoked in browser settings", async () => {
+    setPermission("granted");
+    pushManager.getSubscription.mockResolvedValue(browserSubscription);
+    renderSettings();
+
+    expect(
+      await screen.findByRole("button", { name: "Désactiver" }),
+    ).toBeTruthy();
+    const requestPermission = setPermission("denied");
+    act(() => window.dispatchEvent(new Event("focus")));
+
+    expect(
+      await screen.findByText(/Les notifications sont bloquées/),
+    ).toBeTruthy();
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   it("shows contextual Home Screen instructions on iPhone", async () => {
     setPermission("default");
     vi.mocked(isWebPushSupported).mockReturnValue(false);
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
     );
-    render(<PushNotificationSettings />);
+    renderSettings();
 
     expect(
       await screen.findByText(/installez Dokja depuis le menu Partager/),
     ).toBeTruthy();
     expect(screen.getByText(/Ajouter à l’écran d’accueil/)).toBeTruthy();
+  });
+
+  it("keeps an install prompt captured before the settings page mounts", async () => {
+    setPermission("default");
+    const view = render(
+      <InstallPromptProvider>
+        <div>Bibliothèque</div>
+      </InstallPromptProvider>,
+    );
+    const prompt = vi.fn(() => Promise.resolve());
+    const event = new Event("beforeinstallprompt") as BeforeInstallPromptEvent;
+    Object.defineProperties(event, {
+      prompt: { value: prompt },
+      userChoice: {
+        value: Promise.resolve({ outcome: "accepted" as const }),
+      },
+    });
+
+    act(() => window.dispatchEvent(event));
+    view.rerender(
+      <InstallPromptProvider>
+        <PushNotificationSettings />
+      </InstallPromptProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Installer l’application" }),
+    );
+    await waitFor(() => expect(prompt).toHaveBeenCalledOnce());
   });
 });

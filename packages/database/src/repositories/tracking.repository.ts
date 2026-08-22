@@ -8,10 +8,12 @@ import {
   inArray,
   isNull,
   max,
+  or,
   sql,
 } from "drizzle-orm";
 import {
   defaultNewChapterNotifications,
+  type InitialProgressMode,
   type LibraryStatus,
 } from "@dokja/domain";
 
@@ -20,6 +22,7 @@ import {
   chapterProgress,
   chapters,
   libraryEntries,
+  readingActivityEvents,
   series,
   seriesSources,
   seriesTitles,
@@ -54,6 +57,32 @@ export type ProgressSnapshot = Readonly<{
     numberLabel: string;
   }> | null;
 }>;
+
+export type ChapterPickerRecord = Readonly<{
+  id: string;
+  numberLabel: string;
+  title: string | null;
+  volume: string | null;
+}>;
+
+export type InitialProgressResult = Readonly<{
+  ready: boolean;
+  markedThrough: number;
+  status: LibraryStatus;
+  notifyNewChapters: boolean;
+  targetChapterId: string | null;
+}>;
+
+export function resolveInitialProgressStatus(
+  mode: InitialProgressMode,
+  catalogStatus: (typeof series.$inferSelect)["status"],
+): LibraryStatus {
+  if (mode === "PLANNED") return "PLANNED";
+  if (mode === "FINISHED" && catalogStatus === "COMPLETED") {
+    return "COMPLETED";
+  }
+  return "READING";
+}
 
 export type SeriesDetailRecord = Readonly<{
   refreshDue: boolean;
@@ -322,7 +351,7 @@ export class TrackingRepository {
       coverUrl: series.coverUrl,
       total: count(chapters.id),
       read: count(chapterProgress.chapterId),
-      lastReadAt: max(chapterProgress.readAt),
+      lastReadAt: sql<Date | null>`max(${chapterProgress.readAt}) filter (where ${chapterProgress.context} = 'USER_ACTION')`,
       latestChapterAt: max(chapters.createdAt),
     } as const;
     const groupBy = [
@@ -359,7 +388,7 @@ export class TrackingRepository {
         case "RECENTLY_READ":
         default:
           return [
-            sql`${max(chapterProgress.readAt)} desc nulls last`,
+            sql`max(${chapterProgress.readAt}) filter (where ${chapterProgress.context} = 'USER_ACTION') desc nulls last`,
             desc(libraryEntries.updatedAt),
           ] as const;
       }
@@ -540,7 +569,15 @@ export class TrackingRepository {
         })
         .returning();
 
-      if (created) return created;
+      if (created) {
+        await transaction.insert(readingActivityEvents).values({
+          userId,
+          seriesId,
+          type: "LIBRARY_ADDED",
+          metadata: { status },
+        });
+        return created;
+      }
       const [existing] = await transaction
         .select()
         .from(libraryEntries)
@@ -594,6 +631,14 @@ export class TrackingRepository {
           status: libraryEntries.status,
           notifyNewChapters: libraryEntries.notifyNewChapters,
         });
+      if (updated) {
+        await transaction.insert(readingActivityEvents).values({
+          userId,
+          seriesId,
+          type: "LIBRARY_STATUS_CHANGED",
+          metadata: { from: existing.status, to: status },
+        });
+      }
       return updated ?? null;
     });
   }
@@ -639,7 +684,7 @@ export class TrackingRepository {
       if (!chapter) return null;
 
       if (read) {
-        await transaction
+        const [createdEntry] = await transaction
           .insert(libraryEntries)
           .values({
             userId,
@@ -649,7 +694,16 @@ export class TrackingRepository {
           })
           .onConflictDoNothing({
             target: [libraryEntries.userId, libraryEntries.seriesId],
+          })
+          .returning({ id: libraryEntries.id });
+        if (createdEntry) {
+          await transaction.insert(readingActivityEvents).values({
+            userId,
+            seriesId: chapter.seriesId,
+            type: "LIBRARY_ADDED",
+            metadata: { status: "READING" },
           });
+        }
         await transaction
           .update(libraryEntries)
           .set({
@@ -664,21 +718,43 @@ export class TrackingRepository {
               eq(libraryEntries.status, "PLANNED"),
             ),
           );
-        await transaction
+        const inserted = await transaction
           .insert(chapterProgress)
           .values({ userId, chapterId })
           .onConflictDoNothing({
             target: [chapterProgress.userId, chapterProgress.chapterId],
+          })
+          .returning({ chapterId: chapterProgress.chapterId });
+        if (inserted.length > 0) {
+          await transaction.insert(readingActivityEvents).values({
+            userId,
+            seriesId: chapter.seriesId,
+            chapterId,
+            type: "CHAPTER_PROGRESS_SET",
+            chapterCount: 1,
+            metadata: { read: true },
           });
+        }
       } else {
-        await transaction
+        const removed = await transaction
           .delete(chapterProgress)
           .where(
             and(
               eq(chapterProgress.userId, userId),
               eq(chapterProgress.chapterId, chapterId),
             ),
-          );
+          )
+          .returning({ chapterId: chapterProgress.chapterId });
+        if (removed.length > 0) {
+          await transaction.insert(readingActivityEvents).values({
+            userId,
+            seriesId: chapter.seriesId,
+            chapterId,
+            type: "CHAPTER_PROGRESS_SET",
+            chapterCount: -1,
+            metadata: { read: false },
+          });
+        }
       }
 
       const [entry] = await transaction
@@ -707,7 +783,7 @@ export class TrackingRepository {
       );
       if (targetIndex < 0) return null;
 
-      await transaction
+      const [createdEntry] = await transaction
         .insert(libraryEntries)
         .values({
           userId,
@@ -717,7 +793,16 @@ export class TrackingRepository {
         })
         .onConflictDoNothing({
           target: [libraryEntries.userId, libraryEntries.seriesId],
+        })
+        .returning({ id: libraryEntries.id });
+      if (createdEntry) {
+        await transaction.insert(readingActivityEvents).values({
+          userId,
+          seriesId,
+          type: "LIBRARY_ADDED",
+          metadata: { status: "READING" },
         });
+      }
       await transaction
         .update(libraryEntries)
         .set({
@@ -738,10 +823,21 @@ export class TrackingRepository {
         chapterId: chapter.id,
       }));
       if (values.length > 0) {
-        await transaction
+        const inserted = await transaction
           .insert(chapterProgress)
           .values(values)
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ chapterId: chapterProgress.chapterId });
+        if (inserted.length > 0) {
+          await transaction.insert(readingActivityEvents).values({
+            userId,
+            seriesId,
+            chapterId,
+            type: "CHAPTERS_MARKED_READ_THROUGH",
+            chapterCount: inserted.length,
+            metadata: { targetChapterId: chapterId },
+          });
+        }
       }
 
       const [entry] = await transaction
@@ -755,6 +851,130 @@ export class TrackingRepository {
         )
         .limit(1);
       return { markedThrough: values.length, status: entry?.status ?? null };
+    });
+  }
+
+  async searchChapters(
+    seriesId: string,
+    query: string,
+    limit: number,
+  ): Promise<readonly ChapterPickerRecord[]> {
+    const normalized = query.trim();
+    return this.db
+      .select({
+        id: chapters.id,
+        numberLabel: chapters.numberLabel,
+        title: chapters.title,
+        volume: chapters.volume,
+      })
+      .from(chapters)
+      .where(
+        and(
+          eq(chapters.seriesId, seriesId),
+          normalized
+            ? or(
+                ilike(chapters.numberLabel, `%${normalized}%`),
+                ilike(chapters.title, `%${normalized}%`),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(...canonicalChapterOrder)
+      .limit(limit);
+  }
+
+  async setInitialProgress(
+    userId: string,
+    seriesId: string,
+    mode: InitialProgressMode,
+    targetChapterId: string | null,
+  ): Promise<InitialProgressResult | null> {
+    return this.db.transaction(async (transaction) => {
+      const [catalogSeries] = await transaction
+        .select({ status: series.status })
+        .from(series)
+        .where(eq(series.id, seriesId))
+        .limit(1);
+      if (!catalogSeries) return null;
+
+      const ordered = await transaction
+        .select({ id: chapters.id })
+        .from(chapters)
+        .where(eq(chapters.seriesId, seriesId))
+        .orderBy(...canonicalChapterOrder);
+      const targetIndex =
+        mode === "PLANNED"
+          ? -1
+          : mode === "FINISHED"
+            ? ordered.length - 1
+            : ordered.findIndex((chapter) => chapter.id === targetChapterId);
+
+      if (mode !== "PLANNED" && targetIndex < 0) {
+        return {
+          ready: false,
+          markedThrough: 0,
+          status: "PLANNED",
+          notifyNewChapters: false,
+          targetChapterId: null,
+        };
+      }
+
+      const status = resolveInitialProgressStatus(mode, catalogSeries.status);
+      const notifyNewChapters = defaultNewChapterNotifications(status);
+
+      await transaction
+        .insert(libraryEntries)
+        .values({ userId, seriesId, status, notifyNewChapters })
+        .onConflictDoUpdate({
+          target: [libraryEntries.userId, libraryEntries.seriesId],
+          set: { status, notifyNewChapters, updatedAt: new Date() },
+        });
+
+      if (ordered.length > 0) {
+        await transaction.delete(chapterProgress).where(
+          and(
+            eq(chapterProgress.userId, userId),
+            inArray(
+              chapterProgress.chapterId,
+              ordered.map((chapter) => chapter.id),
+            ),
+          ),
+        );
+      }
+
+      const selected =
+        targetIndex >= 0 ? ordered.slice(0, targetIndex + 1) : [];
+      if (selected.length > 0) {
+        await transaction.insert(chapterProgress).values(
+          selected.map((chapter) => ({
+            userId,
+            chapterId: chapter.id,
+            context: "INITIAL_PROGRESS" as const,
+          })),
+        );
+      }
+
+      const resolvedTarget = selected.at(-1)?.id ?? null;
+      await transaction.insert(readingActivityEvents).values({
+        userId,
+        seriesId,
+        chapterId: resolvedTarget,
+        type: "INITIAL_PROGRESS_SET",
+        chapterCount: selected.length,
+        metadata: {
+          mode,
+          catalogStatus: catalogSeries.status,
+          targetChapterId: resolvedTarget,
+        },
+      });
+
+      return {
+        ready: true,
+        markedThrough: selected.length,
+        status,
+        notifyNewChapters,
+        targetChapterId: resolvedTarget,
+      };
     });
   }
 

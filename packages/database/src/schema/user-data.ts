@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
+  integer,
+  jsonb,
   pgPolicy,
   pgTable,
   primaryKey,
@@ -12,7 +14,11 @@ import {
 import { authenticatedRole, authUid, authUsers } from "drizzle-orm/supabase";
 
 import { chapters, series } from "./catalog.js";
-import { libraryStatusEnum } from "./enums.js";
+import {
+  libraryStatusEnum,
+  progressContextEnum,
+  readingActivityTypeEnum,
+} from "./enums.js";
 
 const createdAt = () =>
   timestamp("created_at", {
@@ -31,6 +37,29 @@ const updatedAt = () =>
   })
     .defaultNow()
     .notNull();
+
+export const userProfiles = pgTable(
+  "user_profiles",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    onboardingCompletedAt: timestamp("onboarding_completed_at", {
+      mode: "date",
+      precision: 3,
+      withTimezone: true,
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    pgPolicy("user_profiles_select_own", {
+      for: "select",
+      to: authenticatedRole,
+      using: sql`${authUid} = ${table.userId}`,
+    }),
+  ],
+).enableRLS();
 
 export const libraryEntries = pgTable(
   "library_entries",
@@ -98,12 +127,14 @@ export const chapterProgress = pgTable(
     })
       .defaultNow()
       .notNull(),
+    context: progressContextEnum("context").default("USER_ACTION").notNull(),
   },
   (table) => [
     primaryKey({
       name: "chapter_progress_user_chapter_pk",
       columns: [table.userId, table.chapterId],
     }),
+    index("chapter_progress_user_read_at_idx").on(table.userId, table.readAt),
     index("chapter_progress_chapter_id_idx").on(table.chapterId),
     pgPolicy("chapter_progress_select_own", {
       for: "select",
@@ -123,6 +154,49 @@ export const chapterProgress = pgTable(
     }),
     pgPolicy("chapter_progress_delete_own", {
       for: "delete",
+      to: authenticatedRole,
+      using: sql`${authUid} = ${table.userId}`,
+    }),
+  ],
+).enableRLS();
+
+export const readingActivityEvents = pgTable(
+  "reading_activity_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    seriesId: uuid("series_id")
+      .notNull()
+      .references(() => series.id, { onDelete: "restrict" }),
+    chapterId: uuid("chapter_id").references(() => chapters.id, {
+      onDelete: "set null",
+    }),
+    type: readingActivityTypeEnum("type").notNull(),
+    chapterCount: integer("chapter_count").default(0).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}),
+    occurredAt: timestamp("occurred_at", {
+      mode: "date",
+      precision: 3,
+      withTimezone: true,
+    })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("reading_activity_events_user_occurred_idx").on(
+      table.userId,
+      table.occurredAt,
+    ),
+    index("reading_activity_events_user_type_occurred_idx").on(
+      table.userId,
+      table.type,
+      table.occurredAt,
+    ),
+    index("reading_activity_events_series_idx").on(table.seriesId),
+    pgPolicy("reading_activity_events_select_own", {
+      for: "select",
       to: authenticatedRole,
       using: sql`${authUid} = ${table.userId}`,
     }),

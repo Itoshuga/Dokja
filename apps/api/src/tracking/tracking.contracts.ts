@@ -3,8 +3,11 @@ import type {
   LibraryListOptions,
   LibraryPageRecord,
   ProgressSnapshot,
+  ChapterPickerRecord,
+  InitialProgressResult,
   SeriesDetailRecord,
 } from "@dokja/database";
+import type { InitialProgressMode } from "@dokja/domain";
 
 export interface TrackingPersistence {
   findSeriesBySlug(
@@ -57,6 +60,17 @@ export interface TrackingPersistence {
     status: LibraryItemRecord["status"] | null;
   }> | null>;
   getProgress(userId: string, seriesId: string): Promise<ProgressSnapshot>;
+  searchChapters(
+    seriesId: string,
+    query: string,
+    limit: number,
+  ): Promise<readonly ChapterPickerRecord[]>;
+  setInitialProgress(
+    userId: string,
+    seriesId: string,
+    mode: InitialProgressMode,
+    targetChapterId: string | null,
+  ): Promise<InitialProgressResult | null>;
 }
 
 export const TRACKING_PERSISTENCE = Symbol("TRACKING_PERSISTENCE");

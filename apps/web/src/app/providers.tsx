@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { InstallPromptProvider } from "@/components/install-prompt-provider";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -22,9 +23,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ServiceWorkerRegistrar />
-      {children}
-    </QueryClientProvider>
+    <InstallPromptProvider>
+      <QueryClientProvider client={queryClient}>
+        <ServiceWorkerRegistrar />
+        {children}
+      </QueryClientProvider>
+    </InstallPromptProvider>
   );
 }

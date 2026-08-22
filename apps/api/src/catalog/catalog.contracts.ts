@@ -4,6 +4,7 @@ import type {
   SeriesStatus,
   SeriesType,
 } from "@dokja/domain";
+import type { LandingCoverRecord } from "@dokja/database";
 
 export type CatalogImportResult = Readonly<{
   created: boolean;
@@ -21,6 +22,7 @@ export type CatalogImportResult = Readonly<{
 }>;
 
 export interface CatalogPersistence {
+  listLandingCovers(limit: number): Promise<readonly LandingCoverRecord[]>;
   importCanonicalSeries(
     input: CanonicalSeriesImport,
   ): Promise<CatalogImportResult>;

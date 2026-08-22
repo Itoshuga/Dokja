@@ -1,5 +1,9 @@
-import { createHash } from "node:crypto";
-import type { Provider, ResolvedChapter } from "@dokja/domain";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  effectiveActivityDate,
+  type Provider,
+  type ResolvedChapter,
+} from "@dokja/domain";
 import { and, eq, isNull } from "drizzle-orm";
 
 import type { Database } from "../client.js";
@@ -9,6 +13,7 @@ import {
   series,
   seriesSources,
 } from "../schema/catalog.js";
+import { chapterDiscoveries } from "../schema/activity.js";
 import { outboxEvents } from "../schema/notifications.js";
 
 export type SeriesSourceLookup = Readonly<{
@@ -96,6 +101,10 @@ export class ChapterRepository {
       let chaptersCreated = 0;
       let chaptersExisting = 0;
       const createdChapterIds: string[] = [];
+      const createdChapters: Array<{
+        id: string;
+        publishedAt: Date | null;
+      }> = [];
       let releasesCreated = 0;
       let releasesExisting = 0;
 
@@ -124,6 +133,10 @@ export class ChapterRepository {
         if (chapter) {
           chaptersCreated += 1;
           createdChapterIds.push(chapter.id);
+          createdChapters.push({
+            id: chapter.id,
+            publishedAt: chapter.publishedAt,
+          });
         } else {
           chaptersExisting += 1;
           [chapter] = await transaction
@@ -149,6 +162,13 @@ export class ChapterRepository {
             .update(chaptersTable)
             .set({ publishedAt: candidatePublishedAt, updatedAt: syncedAt })
             .where(eq(chaptersTable.id, chapter.id));
+          await transaction
+            .update(chapterDiscoveries)
+            .set({
+              activityAt: candidatePublishedAt,
+              dateSource: "PUBLISHED",
+            })
+            .where(eq(chapterDiscoveries.chapterId, chapter.id));
         }
 
         for (const release of resolved.releases) {
@@ -177,10 +197,13 @@ export class ChapterRepository {
           .update([...createdChapterIds].sort().join(":"))
           .digest("hex");
         const idempotencyKey = `chapter-discovered:${seriesId}:${identity}`;
+        const proposedEventId = randomUUID();
         const [event] = await transaction
           .insert(outboxEvents)
           .values({
             aggregateId: seriesId,
+            createdAt: syncedAt,
+            id: proposedEventId,
             idempotencyKey,
             payload: { chapterIds: createdChapterIds },
             type: "CHAPTERS_DISCOVERED",
@@ -198,6 +221,23 @@ export class ChapterRepository {
             .limit(1);
           discoveryEventId = existingEvent?.id ?? null;
         }
+
+        if (!discoveryEventId) {
+          throw new Error(
+            "L'événement de découverte n'a pas pu être créé ou retrouvé.",
+          );
+        }
+        const batchId = discoveryEventId;
+
+        await transaction.insert(chapterDiscoveries).values(
+          createdChapters.map((chapter) => ({
+            ...effectiveActivityDate(chapter.publishedAt, syncedAt),
+            batchId,
+            chapterId: chapter.id,
+            discoveredAt: syncedAt,
+            seriesId,
+          })),
+        );
       }
 
       await transaction

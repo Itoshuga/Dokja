@@ -6,9 +6,13 @@ import { validateApiEnvironment } from "./config/env";
 import { CatalogModule } from "./catalog/catalog.module";
 import { AuthModule } from "./auth/auth.module";
 import { HealthController } from "./health/health.controller";
+import { HomeModule } from "./home/home.module";
 import { TrackingModule } from "./tracking/tracking.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { PushModule } from "./push/push.module";
+import { ActivityModule } from "./activity/activity.module";
+import { OnboardingModule } from "./onboarding/onboarding.module";
+import { AccountModule } from "./account/account.module";
 
 @Module({
   imports: [
@@ -19,7 +23,11 @@ import { PushModule } from "./push/push.module";
       validate: validateApiEnvironment,
     }),
     AuthModule,
+    AccountModule,
+    ActivityModule,
     CatalogModule,
+    HomeModule,
+    OnboardingModule,
     TrackingModule,
     NotificationsModule,
     PushModule,

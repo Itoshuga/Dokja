@@ -33,7 +33,9 @@ export function serializePushSubscription(
 ): BrowserPushSubscription {
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.auth || !json.keys.p256dh) {
-    throw new Error("L’abonnement Push retourné par le navigateur est incomplet.");
+    throw new Error(
+      "L’abonnement Push retourné par le navigateur est incomplet.",
+    );
   }
   return {
     endpoint: json.endpoint,

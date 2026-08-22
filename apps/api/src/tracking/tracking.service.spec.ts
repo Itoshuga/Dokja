@@ -4,7 +4,7 @@ import type {
   LibraryPageRecord,
   ProgressSnapshot,
 } from "@dokja/database";
-import type { LibraryStatus } from "@dokja/domain";
+import type { InitialProgressMode, LibraryStatus } from "@dokja/domain";
 
 import type { TrackingPersistence } from "./tracking.contracts";
 import { TrackingService } from "./tracking.service";
@@ -24,6 +24,12 @@ class MemoryTrackingPersistence implements TrackingPersistence {
   readonly statuses = new Map<string, LibraryStatus>();
   readonly progress = new Map<string, Date>();
   readonly notificationPreferences = new Map<string, boolean>();
+  readonly initialProgressEvents: Array<{
+    userId: string;
+    seriesId: string;
+    mode: InitialProgressMode;
+    chapterCount: number;
+  }> = [];
 
   async findSeriesBySlug() {
     await Promise.resolve();
@@ -192,6 +198,74 @@ class MemoryTrackingPersistence implements TrackingPersistence {
     };
   }
 
+  async searchChapters(seriesId: string, query: string, limit: number) {
+    await Promise.resolve();
+    return chapterIds
+      .filter(
+        (chapter) =>
+          chapter.seriesId === seriesId && chapter.number.includes(query),
+      )
+      .slice(0, limit)
+      .map((chapter) => ({
+        id: chapter.id,
+        numberLabel: chapter.number,
+        title: null,
+        volume: null,
+      }));
+  }
+
+  async setInitialProgress(
+    userId: string,
+    seriesId: string,
+    mode: InitialProgressMode,
+    targetChapterId: string | null,
+  ) {
+    await Promise.resolve();
+    if (seriesId !== SERIES_ID) return null;
+    const libraryKey = `${userId}:${seriesId}`;
+    const targetIndex =
+      mode === "PLANNED"
+        ? -1
+        : mode === "FINISHED"
+          ? chapterIds.length - 1
+          : chapterIds.findIndex((chapter) => chapter.id === targetChapterId);
+    if (mode !== "PLANNED" && targetIndex < 0) {
+      return {
+        ready: false,
+        markedThrough: 0,
+        status: "PLANNED" as const,
+        notifyNewChapters: false,
+        targetChapterId: null,
+      };
+    }
+
+    chapterIds.forEach((chapter) =>
+      this.progress.delete(`${userId}:${chapter.id}`),
+    );
+    const selected =
+      targetIndex >= 0 ? chapterIds.slice(0, targetIndex + 1) : [];
+    selected.forEach((chapter) =>
+      this.progress.set(`${userId}:${chapter.id}`, new Date()),
+    );
+    const status: LibraryStatus = mode === "PLANNED" ? "PLANNED" : "READING";
+    this.library.add(libraryKey);
+    this.statuses.set(libraryKey, status);
+    this.notificationPreferences.set(libraryKey, status === "READING");
+    this.initialProgressEvents.push({
+      userId,
+      seriesId,
+      mode,
+      chapterCount: selected.length,
+    });
+    return {
+      ready: true,
+      markedThrough: selected.length,
+      status,
+      notifyNewChapters: status === "READING",
+      targetChapterId: selected.at(-1)?.id ?? null,
+    };
+  }
+
   async getProgress(
     userId: string,
     seriesId: string,
@@ -331,6 +405,55 @@ describe("TrackingService", () => {
     await expect(
       service.readThrough(USER_A, OTHER_SERIES_ID, chapterIds[3]!.id),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("sets initial progress as one semantic event and can replace it", async () => {
+    await service.addToLibrary(USER_A, SERIES_ID);
+    await expect(
+      service.setInitialProgress(USER_A, SERIES_ID, {
+        mode: "READING",
+        chapterId: chapterIds[3]!.id,
+      }),
+    ).resolves.toMatchObject({
+      data: {
+        mode: "READING",
+        markedThrough: 4,
+        libraryStatus: "READING",
+        progress: { read: 4, total: 5 },
+      },
+    });
+    expect(persistence.initialProgressEvents).toEqual([
+      {
+        userId: USER_A,
+        seriesId: SERIES_ID,
+        mode: "READING",
+        chapterCount: 4,
+      },
+    ]);
+
+    await service.setInitialProgress(USER_A, SERIES_ID, { mode: "PLANNED" });
+    expect((await persistence.getProgress(USER_A, SERIES_ID)).read).toBe(0);
+  });
+
+  it("keeps an ongoing series Reading when all current chapters are read", async () => {
+    await expect(
+      service.setInitialProgress(USER_A, SERIES_ID, { mode: "FINISHED" }),
+    ).resolves.toMatchObject({
+      data: {
+        libraryStatus: "READING",
+        markedThrough: 5,
+        progress: { read: 5, total: 5 },
+      },
+    });
+  });
+
+  it("reports chapters still preparing instead of inventing a chapter id", async () => {
+    await expect(
+      service.setInitialProgress(USER_A, SERIES_ID, {
+        mode: "READING",
+        chapterId: "00000000-0000-4000-8000-999999999999",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it("never exposes user A progress in user B library", async () => {

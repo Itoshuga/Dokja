@@ -1,6 +1,7 @@
 export type AuthenticatedUser = Readonly<{
   id: string;
   email: string | null;
+  recentPasswordAuthenticationAt: Date | null;
 }>;
 
 export type RequestWithUser = Readonly<{

@@ -33,8 +33,11 @@ L'implémentation s'appuie sur la
 - Chromium desktop et Android : Push standard et promotion d'installation
   lorsque les critères Chromium sont remplis. Le bouton contextuel utilise
   `beforeinstallprompt` uniquement en progressive enhancement.
-- Firefox : Push standard ; installation disponible sur Android. Firefox
-  desktop ne propose pas nativement l'installation PWA par manifest.
+- Firefox : Push standard. L'installation reste disponible sur Android et,
+  [depuis Firefox 143](https://support.mozilla.org/en-US/kb/web-apps-firefox-windows),
+  Firefox pour Windows peut aussi épingler un site comme application web depuis
+  son propre bouton de barre d'adresse. Ce parcours ne dépend pas de
+  `beforeinstallprompt` et reste donc une amélioration fournie par le navigateur.
 - Safari macOS : Web Push à partir de Safari 16 sur macOS 13 ou plus récent.
 - iOS/iPadOS : depuis 16.4, le Push est disponible pour une web app ajoutée à
   l'écran d'accueil et la demande doit suivre un geste utilisateur. L'UI masque
@@ -50,7 +53,7 @@ seulement à afficher une aide contextuelle.
 ## PWA
 
 `apps/web/src/app/manifest.ts` produit le manifest avec un `id` et un `scope`
-stables, un lancement vers `/library`, le mode `standalone`, les couleurs du
+stables, un lancement vers `/home`, le mode `standalone`, les couleurs du
 produit et les icônes 192/512/maskable. `apps/web/public/sw.js` est enregistré
 sur `/` avec `updateViaCache: "none"`.
 
@@ -62,6 +65,11 @@ stratégie offline. Il gère uniquement :
   fenêtre Dokja existante, ou ouverture de Dokja ;
 - la restriction des liens à `/series/*` et `/notifications` sur la même
   origine. Toute URL externe ou invalide retombe sur `/notifications`.
+
+Lors du clic, le Service Worker ajoute l'UUID `notification` uniquement à un
+deep link `/series/*` sûr. La page Series marque alors cette notification comme
+lue via l'API authentifiée et rafraîchit le compteur in-app. Le Service Worker
+ne possède aucun token ni secret et ne tente jamais lui-même cette mutation.
 
 Le script est servi avec un type JavaScript explicite, sans cache et avec une
 CSP propre au worker. Une mise à jour du frontend n'est donc pas bloquée par un
@@ -172,7 +180,8 @@ un Push groupé par appareil.
   pas vu par la personne ;
 - `404`/`410` : abonnement expiré supprimé, sans retry inutile ;
 - `408`, `425`, `429`, `5xx` et erreurs réseau : delivery laissée `PENDING`, job
-  BullMQ retryé avec backoff exponentiel ;
+  BullMQ retryé avec backoff exponentiel ; un `Retry-After` valide est respecté
+  lorsqu'il impose un délai supérieur, avec une borne défensive de 24 heures ;
 - autre `4xx` : delivery `FAILED`, sans retry réseau ;
 - notification déjà lue avant traitement : deliveries `SKIPPED`.
 
@@ -204,6 +213,4 @@ prétendent pas valider le centre de notifications de l'OS.
 - pas de Background Sync ;
 - pas de badge d'icône PWA en V1 ;
 - pas d'endpoint de Push de test en production ;
-- `Retry-After` n'est pas encore converti en délai BullMQ spécifique : le
-  backoff exponentiel configuré s'applique ;
 - pas d'application mobile native, email, SMS, digest ou marketing Push.

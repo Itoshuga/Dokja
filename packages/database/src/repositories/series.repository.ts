@@ -1,5 +1,5 @@
 import type { CanonicalSeriesImport, Provider } from "@dokja/domain";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 
 import type { Database } from "../client.js";
 import { series, seriesSources, seriesTitles } from "../schema/catalog.js";
@@ -12,8 +12,42 @@ export type SeriesImportResult = Readonly<{
   created: boolean;
 }>;
 
+export type LandingCoverRecord = Readonly<{
+  id: string;
+  slug: string;
+  title: string;
+  coverUrl: string;
+}>;
+
 export class SeriesRepository {
   constructor(private readonly db: Database) {}
+
+  async listLandingCovers(limit: number): Promise<LandingCoverRecord[]> {
+    const rows = await this.db
+      .select({
+        id: series.id,
+        slug: series.slug,
+        title: series.title,
+        coverUrl: series.coverUrl,
+      })
+      .from(series)
+      .where(and(isNotNull(series.coverUrl), ne(series.coverUrl, "")))
+      .orderBy(desc(series.updatedAt), desc(series.id))
+      .limit(limit);
+
+    return rows.flatMap((row) =>
+      row.coverUrl
+        ? [
+            {
+              id: row.id,
+              slug: row.slug,
+              title: row.title,
+              coverUrl: row.coverUrl,
+            },
+          ]
+        : [],
+    );
+  }
 
   async findBySource(
     provider: Provider,

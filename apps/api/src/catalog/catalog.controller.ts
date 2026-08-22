@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Inject,
   Param,
@@ -13,9 +14,14 @@ import {
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
   importSeriesBodySchema,
+  landingCoversQuerySchema,
   searchSeriesQuerySchema,
 } from "./catalog.schemas";
-import type { ImportSeriesBody, SearchSeriesQuery } from "./catalog.schemas";
+import type {
+  ImportSeriesBody,
+  LandingCoversQuery,
+  SearchSeriesQuery,
+} from "./catalog.schemas";
 import { CatalogService } from "./catalog.service";
 import { SyncSeriesChaptersService } from "./sync-series-chapters.service";
 
@@ -26,6 +32,15 @@ export class CatalogController {
     @Inject(SyncSeriesChaptersService)
     private readonly syncSeriesChaptersService: SyncSeriesChaptersService,
   ) {}
+
+  @Get("landing-covers")
+  @Header("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
+  landingCovers(
+    @Query(new ZodValidationPipe(landingCoversQuerySchema))
+    query: LandingCoversQuery,
+  ) {
+    return this.catalogService.listLandingCovers(query);
+  }
 
   @Get("search")
   searchSeries(

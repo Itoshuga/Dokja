@@ -11,7 +11,12 @@ import {
   BullMqNotificationQueue,
   notificationJobOptions,
 } from "../src/notifications/queue.js";
-import { pushDeliveryJobOptions } from "../src/push/queue.js";
+import {
+  createWebPushBackoffStrategy,
+  pushDeliveryJobOptions,
+  WEB_PUSH_BACKOFF_TYPE,
+  WebPushRetryError,
+} from "../src/push/queue.js";
 
 const seriesId = "00000000-0000-4000-8000-000000000001";
 
@@ -102,12 +107,17 @@ test("notification jobs use a stable event id for outbox redispatch", () => {
   });
 });
 
-test("web push delivery jobs use stable ids and exponential retry", () => {
+test("web push delivery jobs use stable ids and Retry-After aware retry", () => {
   const options = pushDeliveryJobOptions(seriesId, workerEnv);
   assert.equal(options.jobId, `deliver-web-push-${seriesId}`);
   assert.equal(options.attempts, workerEnv.WEB_PUSH_MAX_ATTEMPTS);
   assert.deepEqual(options.backoff, {
-    type: "exponential",
+    type: WEB_PUSH_BACKOFF_TYPE,
     delay: workerEnv.WEB_PUSH_BACKOFF_BASE_MS,
   });
+  const strategy = createWebPushBackoffStrategy(workerEnv);
+  assert.equal(
+    strategy(2, WEB_PUSH_BACKOFF_TYPE, new WebPushRetryError(1, 60_000)),
+    Math.max(workerEnv.WEB_PUSH_BACKOFF_BASE_MS * 2, 60_000),
+  );
 });

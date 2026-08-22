@@ -26,7 +26,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
+  activityKeys,
   getLibrary,
+  homeKeys,
   queryKeys,
   removeFromLibrary,
   setNewChapterNotifications,
@@ -263,6 +265,8 @@ export function LibraryPage() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.library });
       void queryClient.invalidateQueries({ queryKey: queryKeys.seriesRoot });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
     },
   });
   const preferenceMutation = useMutation({
@@ -285,8 +289,11 @@ export function LibraryPage() {
     onError: (_error, _variables, context) => {
       queryClient.setQueryData(libraryQueryKey, context?.previous);
     },
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
+    },
   });
   const removeMutation = useMutation({
     mutationFn: (seriesId: string) => removeFromLibrary(seriesId),
@@ -305,6 +312,8 @@ export function LibraryPage() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.library });
       void queryClient.invalidateQueries({ queryKey: queryKeys.seriesRoot });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: activityKeys.all });
     },
   });
 
